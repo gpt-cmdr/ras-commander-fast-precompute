@@ -1,0 +1,111 @@
+# ras-commander-fast-precompute
+
+**Experimental. Not for regulatory use.**
+
+A Rust reproduction of the HEC-RAS "Completing Geometry, Flow and Plan" step for qualified unsteady
+plans. For a supported plan it writes the same pre-solve bundle that HEC-RAS hands to its unsteady
+solver: the temporary plan HDF (`.pNN.tmp.hdf`), the `.bNN` boundary sidecar and the `.xGG`
+execution sidecar. Plans that are not qualified are refused, never approximated.
+
+It is one of the RAS Commander engines:
+[fast-preprocess](https://github.com/gpt-cmdr/ras-commander-fast-preprocess) produces geometry,
+this engine produces the plan pre-compute bundle, and
+[fast-unsteady](https://github.com/gpt-cmdr/ras-commander-fast-unsteady) runs the solve.
+
+```text
+fast-precompute capabilities Project.p01           # exit 3 and a reason if refused
+fast-precompute build Project.p01 --out NEW_DIR    # writes the bundle atomically
+```
+
+See [docs/usage.md](docs/usage.md) for options, report schemas and exit codes.
+
+## What is qualified
+
+A plan is supported only when its project, plan number and every fingerprinted input revision match
+a qualified profile, and its compiled geometry cache (`.gNN.hdf`) is the qualified, native-refreshed
+cache. "Bitwise" means every compared HDF dataset, attribute, encoding and layout matched a strict
+native pre-solve handoff, and both sidecars were byte-identical, apart from three documented
+volatile attributes. Details and citations are in [docs/validation.md](docs/validation.md).
+
+| Scope | HEC-RAS | Result | Notes |
+| --- | --- | --- | --- |
+| Official example archive, all 92 registered unsteady plans (1D, 2D, coupled, pipes, sediment, rules, breaches, DSS6) | 7.0.2 | 90 of 92 pass: 88 bitwise, 2 equivalent under a scoped allowlist. The other two, BaldEagleCrkMulti2D p03 and p06 on the 8-core archived reference, are not claimed: both are refused with `input.fingerprint` because the stock g09 geometry cache in the example archive is not the qualified one (see the next row for their one-core results) | Archived references were captured at 8 cores. [Per-plan record](docs/stock-702-plans.md). Receipt SHA-256 in the [evidence index](docs/equivalence.md#evidence-index) |
+| BaldEagleCrkMulti2D stock plans p01–p06, p13, p15, p17–p19 | 7.0.2, one core | 11 of 11 equivalent on Windows; p06 is bitwise on Windows. On Linux, the other 10 are the same and p06 is equivalent except two listed precipitation-weight datasets: `Cell Weights` (1 value, largest difference 1.16e-10) and `Face Weights` (2 values, largest difference 5.8e-11) under `/Event Conditions/Meteorology/Precipitation/2D Flow Areas/BaldEagleCr/`. The Linux replay reports the p06 row as `different`; that is the expected Linux result | Release gate. Other plans pending. Replay `compare.json` hashes in [docs/equivalence.md](docs/equivalence.md#hec-example-projects-hec-ras-702) |
+| Klawitter p01 (DSS7, pipes) | 7.0.2 | Bitwise (152 datasets) | HEC Klawitter 2D tutorial project (HEC download) |
+| USGS ScienceBase Toro Negro Lower p08 (1D restart) | 7.0.2 | Bitwise (80 datasets, sidecars, restart) | Plan as consumed by the native capture. 8 cores |
+| USGS ScienceBase Siletz River p08 | 7.0.1 | Bitwise (105 datasets) | Regression case. Not requalified at 7.0.2 |
+
+<!-- ebfe-rows:start -->
+| FEMA eBFE model | HEC-RAS | Result | Notes |
+| --- | --- | --- | --- |
+| Amite WA2 p01 | 7.0.1 | Bitwise (114 datasets) | Regression case. Not requalified at 7.0.2 |
+| Amite WA3 p01 | 7.0.2, one core | Equivalent under the default allowlist (130 datasets; `.b01` and `.x01` byte-identical) | Single witness, no controls |
+<!-- ebfe-rows:end -->
+
+HEC example projects are real models, so these comparisons are qualification evidence for exactly
+those inputs. They do not show that other projects will build. Each model and plan, its tier and the
+SHA-256 of its retained receipt are in [docs/equivalence.md](docs/equivalence.md). A row without a
+retained receipt reads `unmeasured`.
+
+## What is refused
+
+`capabilities` and `build` exit with code 3 and write nothing for:
+
+- Any project or plan without a qualified profile (`profile.unqualified`).
+- A qualified plan whose plan, flow, geometry text, geometry cache, project file or DSS input
+  differs from the fingerprinted revision (`input.fingerprint`, `input.revision`). This includes
+  the distributed caches that ship in the example archive where they differ from the qualified
+  cache.
+- DSS-dependent plans in a build without DSS support (`build.dss_feature`).
+- Steady (`.fNN`) and quasi-unsteady (`.qNN`) plans.
+- Field and partial cases with component-only evidence: LWI West Fork and Upper
+  Calcasieu, one sediment case, Cayuga Inlet and others. See
+  [docs/validation.md](docs/validation.md#partial-and-unqualified-cases).
+
+The engine does not produce geometry caches, does not run the solver and does not use HEC-RAS
+executables. Gaps are listed in [docs/known-gaps.md](docs/known-gaps.md).
+
+## Platforms
+
+- **Windows** x86_64.
+- **Linux** x86_64: glibc 2.28 or newer (archive and wheel). Both are built against glibc 2.28 through
+  zig, and CI and the release workflow fail a build whose binaries need a newer glibc
+  (`scripts/check-glibc-floor.py`).
+
+## How rules were established
+
+Rules come from three kinds of source, and each is marked as such.
+
+- **Inspection of HEC-RAS program files.** Some rules were identified by inspecting HEC-RAS program files, then checked against HEC-RAS results. This applies to
+  one rule group only: the 2D diffusion-wave eddy-viscosity rule. The `None` and `0.0` values it writes are
+  confirmed by two HEC-RAS comparisons (WA2 `54decaff…`, WA3 `46ecd8bb…`). Its 6.x form, and the claim
+  that the solver ignores the plan-text eddy values, have no HEC-RAS comparison and are **assumptions**.
+- **Native HEC-RAS 7.0.2 outputs**, from pre-solve handoffs captured by stopping the run and from
+  completed runs, not from inspection: the WA3 crest end rule, the roughness slot count (71), the host
+  core clamp, the edit-stamp clamp and the gate-curve layouts. The crest end rule and slot 71 are
+  single-capture constants and are **assumptions**.
+- **No recorded origin:** the Bald Eagle p06 quadrilateral weight inversion has no recorded origin. It is
+  confirmed by a bitwise HEC-RAS comparison on Windows (the one-core p06 row). On Linux the same rule differs
+  from native at rounding level in two weight datasets.
+
+A rule that no HEC-RAS comparison confirms is marked as an assumption. See
+[docs/validation.md](docs/validation.md#how-rules-were-established). Nothing here implies permission,
+review or endorsement by HEC.
+
+## Status
+
+Version 0.1.0. Nothing is published to crates.io or PyPI. See [CHANGELOG.md](CHANGELOG.md).
+
+Reads geometry HDF files from HEC-RAS 7.0.2. A geometry HDF written by fast-preprocess 0.2.0 is
+accepted only for the seven plans measured in
+[docs/equivalence.md](docs/equivalence.md#geometry-written-by-fast-preprocess-020) (six 1D plans and Bald
+Eagle p18 with a mesh extracted from the native geometry); every other fast-preprocess geometry is
+refused, and the frozen-geometry ledger route refuses all of them.
+
+## License
+
+MIT. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This is an
+independent open-source project. It is not affiliated with or endorsed by the U.S. Army Corps of
+Engineers Hydrologic Engineering Center.
+
+If you use it in published work, please cite RAS Commander: https://rascommander.info/ras/cite/

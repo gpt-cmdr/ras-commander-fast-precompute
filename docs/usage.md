@@ -1,0 +1,166 @@
+# Usage
+
+## Install
+
+There are no published packages yet. Release assets are made as described in
+[releasing.md](releasing.md). Build from source with the pinned toolchain
+(`rust-toolchain.toml`):
+
+```text
+cargo build --release -p ras-commander-fast-precompute-cli
+```
+
+This produces two executables, `fast-precompute` and `fast-precompute-hdf-writer`. Keep them in the
+same directory, or point `--writer` or `FAST_PRECOMPUTE_HDF_WRITER` at the writer. A build without
+DSS support (`--no-default-features`) refuses every profile that needs DSS input.
+
+## Check a plan
+
+```text
+fast-precompute capabilities Project.p01 --report caps.json
+fast-precompute capabilities Project.prj 01
+```
+
+`<PLAN>` is either a plan file with its `.prj` in the same folder, or a project file and a plan
+number. The command runs the full build in a private temporary directory, discards it, and prints a
+`fast-precompute-capabilities/v1` report:
+
+```json
+{
+  "schema": "fast-precompute-capabilities/v1",
+  "engine": { "name": "ras-commander-fast-precompute", "version": "0.1.0", "dss": true },
+  "input": { "project": "…/Project.prj", "plan": "01" },
+  "verdict": "refused",
+  "output_written": false,
+  "features": [
+    { "key": "profile.unqualified", "support": "refused",
+      "detail": "unsupported full-bundle build profile" }
+  ]
+}
+```
+
+A plan is supported only when its project, plan number and every fingerprinted input match a
+qualified profile. See [validation.md](validation.md) for the qualified plans.
+
+## Build a bundle
+
+```text
+fast-precompute build Project.p01 --out NEW_DIR --report build.json
+```
+
+The command writes these files into `NEW_DIR`:
+
+| File | Content |
+| --- | --- |
+| `Project.pNN.tmp.hdf` | Temporary plan HDF that the unsteady solver reads |
+| `Project.bNN` | Boundary sidecar (named by plan number) |
+| `Project.xGG` | Execution sidecar (named by geometry number) |
+| `Project.pNN` | Copy of the plan file |
+| `build-receipt.json` | Profile, input fingerprints and outputs |
+
+Rules:
+
+- `NEW_DIR` must not exist and must not be inside the project folder.
+- The bundle is staged next to `NEW_DIR` and renamed into place only after it has been verified. A
+  refused or failed build leaves nothing behind.
+- Input files are never modified. The CLI snapshots the project folder before and after the build
+  and fails if anything changed.
+- The build report (`fast-precompute-build/v1`) lists each output with its size and SHA-256.
+
+## Copy the project with its modified times
+
+HEC-RAS 7.0.2 writes the geometry text file's modified time into the geometry HDF as `Geometry Time` (and
+into the `Last Edited` stamp of each structure). `build` checks that the staged geometry text file
+(`.gNN`) still has the modified time the geometry HDF recorded, within a whole-quarter-hour UTC offset, and
+refuses the plan when it does not. The refusal text says so:
+
+```text
+refused: the geometry file's modified time (01Dec2026 09:23:07 UTC) is out of step with the Geometry Time
+recorded in the geometry HDF (30Nov2026 21:34:09); no whole-quarter-hour UTC offset reconciles them, which
+usually means the project was copied without its modified times. Copy the project with modified times
+preserved, or recompute the geometry in HEC-RAS
+```
+
+The refusal key stays `input.refused`. The fix is one of two things: copy the project with modified times
+preserved (`cp -a`, `rsync -a`, `robocopy /COPY:DAT`, `tar`, or Python `shutil.copy2`), or recompute the
+geometry in HEC-RAS, which writes a new `Geometry Time`. A copy that touches the `.gNN` file, such as a
+fresh checkout, a download or an editor save, is refused by design.
+
+## Geometry written by fast-preprocess
+
+`fast-precompute build` accepts a geometry HDF written by fast-preprocess 0.2.0 (`ras-preprocess
+build-hdf`) for the plans listed in
+[equivalence.md](equivalence.md#geometry-written-by-fast-preprocess-020), and refuses every other such
+file. Nothing needs to be passed: the engine compares the file's content with the profile's pinned
+native cache, ignoring the root attribute `ras-commander Producer` and the stamps the profile masks. The
+build report records `"geometry_source": "fast-preprocess"` when that attribute had to be ignored and
+`"native"` otherwise.
+
+For 1D geometry, run `ras-preprocess build-hdf --local-tz UTC` on the project and geometry. For 2D
+geometry, `build-hdf` also needs a mesh HDF as input: pass it with `--mesh-hdf` (and the project's
+`.rasmap` with `--rasmap`). The measured Bald Eagle p18 row used a mesh extracted from the native compiled
+`g11` with fast-preprocess's `cold_chain_hdf.py extract`. A mesh written by fast-mesh 0.1.1 was refused by
+`build-hdf` (`unexpected mesh envelope File Version "HEC-RAS 7.0.1 June 2026"`), so no row uses one.
+
+The one-core frozen-geometry ledger route (`--cores 1` with `--frozen-geometry-ledger`) refuses a fast-preprocess file
+with `one_core.frozen_geometry_pin`. The ledger lists native HEC-RAS caches by SHA-256; it does not list
+fast-preprocess output.
+
+To compare such a build with a native handoff, pass the build report to the harness so the four per-area
+stamps of a fast-preprocess build are allowed (and only then):
+
+```text
+python harness/compare_bundle.py --build-report build.json ...
+```
+
+## Host processor count
+
+Native HEC-RAS 7.0.2 writes host-dependent core counts into `/Plan Data/Plan Parameters`
+(`1D Cores`, `2D Cores (per mesh)`, `PS Cores`). A plan card of 0 resolves to the host's processor
+count, and an explicit card above that count is clamped to it. Both `capabilities` and `build`
+write the values for one host count:
+
+```text
+fast-precompute build Project.p01 --out NEW_DIR --host-processors 4
+```
+
+The count comes from `--host-processors N`, then the `FAST_PRECOMPUTE_HOST_PROCESSORS` environment
+variable, then the active processors of the build host. Pass it when the bundle will be solved on a
+different host from the one that builds it. `N` must be between 1 and 8. Detection refuses (key
+`host.processors`, exit code 3) on hosts with simultaneous multithreading, more than one processor
+group, more than 8 processors, or a non-Windows operating system; on those hosts, give `N`. Every
+report records the count and its source (`injected`, `environment` or `detected`) under
+`host_processors`.
+
+The rule is `min(value, N)` applied to values qualified on 8-processor hosts. Native behavior has
+been observed at 8 and 4 processors. See [known-gaps.md](known-gaps.md#host-dependent-core-counts)
+for the observed coverage.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Supported, or bundle written |
+| 1 | Usage or I/O error, including an existing or misplaced `--out` |
+| 2 | Missing or unreadable input |
+| 3 | Refused: outside every qualified profile. Nothing was written |
+
+## Compare with native HEC-RAS
+
+Native reference handoffs are produced through RAS Commander, never by calling `Ras.exe` directly.
+Compare a Rust bundle against a native handoff:
+
+```text
+python harness/compare_bundle.py NATIVE_DIR RUST_DIR Project 01 GG --report parity.json
+```
+
+This compares the HDF object inventory, datatypes, shapes, payloads and attributes, applies the
+default volatile-attribute allowlist (add scoped exceptions with `--allow OBJECT ATTRIBUTE`), and
+hashes both sidecars and the external inputs. An external HDF input whose bytes differ but whose
+content is identical with no allowlist is accepted as `container_only`; see
+[validation.md](validation.md#container-only-hdf-inputs). Exit codes: 0 equivalent, 1 different,
+2 invalid.
+
+To go one step further and solve both bundles with
+[ras-commander-fast-unsteady](https://github.com/gpt-cmdr/ras-commander-fast-unsteady) and compare
+the results, use `harness/chain_solve.py`.

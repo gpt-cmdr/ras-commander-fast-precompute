@@ -1,0 +1,330 @@
+# Validation
+
+This page records what has been compared and what the comparisons found. A result applies only to the
+exact project, plan, HEC-RAS version, input revisions and geometry cache it names. It does not
+extend to other inputs. Each result cites the SHA-256 of the retained file it rests on; the hashes are
+listed in the [evidence index](equivalence.md#evidence-index). The files are held by the maintainers and are not published (see
+[known-gaps.md](known-gaps.md#evidence-is-not-yet-public)). A claim without a listed hash is marked
+`unmeasured`.
+
+No benchmark timings are recorded here.
+
+For each model and plan, its tier, reference core count, refusal keys and the SHA-256 of its retained
+receipt, see [equivalence.md](equivalence.md).
+
+## Equivalence criteria
+
+The gate compares the temporary plan HDF by object path, logical datatype, shape, dataset values and
+attributes. It verifies both legacy sidecars (`.bNN` boundary, `.xGG` execution) by SHA-256 and checks
+the required external inputs, such as DSS files, by SHA-256. A native reference qualifies only if it
+is a strict pre-solve handoff: event conditions are complete, geometry preprocessing is populated,
+no `Results` group is present, and no hydraulic advancement was observed. The comparator is `harness/compare_bundle.py`.
+
+Default metadata exceptions (`harness/compare_bundle.py` `DEFAULT_ALLOWLIST`):
+
+| Object | Attribute | Why it varies |
+| --- | --- | --- |
+| `/Geometry` | `Geometry Time` | Time the geometry was processed |
+| `/Event Conditions` | `Date Processed` | Time the event data was processed |
+| `/Plan Data/Plan Information` | `Project Filename` | Staged project path |
+
+Scoped exceptions are listed for the case they apply to and are never applied globally. Chippewa_2D
+has two timestamps on the Perimeter 1 geometry group. Davis Storm System p02 has eight cache
+timestamps across its two flow areas and pipe network.
+
+"Bitwise" on this page means every compared dataset, included attribute, encoding and storage layout
+matched, and both sidecars were byte-identical, with only the exceptions above.
+
+### Container-only HDF inputs
+
+External inputs (every file the candidate bundle carries or names in its build receipt, other than
+the handoff HDF and the sidecars) are first compared by SHA-256. When the bytes differ and both
+copies are HDF5 files (detected with `h5py.is_hdf5`, not by extension), `compare_bundle.py` compares
+them again with `harness/hdf_compare.py` `compare_hdf(native, rust, ignored_attributes=())`. The
+entry is equivalent, with `"note": "container_only"`, only when that comparison finds no
+native-only or Rust-only object, and no link, structure, attribute, payload, type-encoding, storage
+or unsupported difference. The same file can differ in bytes because HDF5 writes object addresses,
+creation order and free space differently on each write, for example the shipped `<name>.gNN.hdf`
+geometry carrier captured twice from the same plan.
+
+Scope and limits:
+
+- External HDF inputs only. The handoff HDF keeps its allowlisted comparison, the `.bNN` and `.xGG`
+  sidecars stay byte-exact, and non-HDF files, missing files and files that are not readable as HDF5
+  stay byte-exact.
+- **No allowlist.** The volatile attributes in the table above do not apply here, so a differing
+  `/Geometry` `Geometry Time` in an external HDF is a real difference.
+- Each such entry keeps both SHA-256 values and an `hdf` audit summary (`equivalent`,
+  `dataset_count`, an empty `ignored_attributes` list and a count per difference class).
+- The report lists the entries in a top-level `container_only` array (empty when none), and the
+  command prints a note on stderr when the array is not empty, so a run that exits 0 still shows
+  that byte equality was not the basis. Cite such a result as dataset-level equality of the named
+  files, not as bitwise equality.
+- The report schema stays `fast-precompute-parity/v1`: the change only adds a top-level field and
+  optional entry fields, and no existing field changes meaning.
+
+## How rules were established
+
+Rules in the compiler come from three kinds of source. Each rule below is marked with its source and
+with what, if anything, confirms it.
+
+**Inspection of HEC-RAS program files.** Some rules were identified by inspecting HEC-RAS program files, then checked against HEC-RAS results. This applies to
+one rule group only: the 2D diffusion-wave eddy-viscosity rule (`wa2_metadata.rs`; see
+[known-gaps.md](known-gaps.md#eddy-viscosity-and-turbulence-in-same-area-diffusion-wave-plans)).
+- Confirmed by HEC-RAS comparisons: the values it writes, `2D Turbulence Formulation=None` and the three
+  mixing coefficients `0.0`, for plans whose text carries no eddy values (the WA2 comparison `54decaff…`
+  at 7.0.1 and the WA3 comparison `46ecd8bb…` at 7.0.2).
+- **Assumption:** its 6.x form (`Turbulence Formulation=None` with the three eddy values set). No HEC-RAS
+  comparison carries that text.
+- **Assumption:** the claim that the solver ignores the plan-text eddy values. No HEC-RAS comparison
+  shows it.
+
+**Native HEC-RAS 7.0.2 outputs, not inspection.** These rules were taken from pre-solve handoffs
+captured by stopping a run and from completed runs: the WA3 crest end rule, the WA3 roughness slot
+count (71), the host core-count clamp, the structure edit-stamp clamp and the gate user-curve layouts.
+The crest end rule (observed on three connections) and the roughness slot count are **assumptions**:
+each is a constant taken from one capture until it is derived from native behaviour. The other rules in
+this group are described under their own headings in [known-gaps.md](known-gaps.md).
+
+**No recorded origin.** The Bald Eagle p06 precipitation weights are computed by a quadrilateral
+coordinate inversion (`grid_weights.rs`). That rule has no recorded origin. It is
+**confirmed by a bitwise HEC-RAS comparison on Windows** (the one-core p06 row). On Linux it differs from
+native at rounding level in two precipitation weight datasets (see the [one-core release gate](#one-core-release-gate)).
+
+A rule that no retained HEC-RAS comparison confirms is an assumption and is marked as one in
+[known-gaps.md](known-gaps.md). Qualification covers only what a retained comparison shows. This page
+does not claim that HEC has reviewed, approved or endorsed any rule or result, or given permission for
+this work.
+
+## HEC-RAS 7.0.2 stock examples
+
+The official HEC-RAS 7.0.2 example archive registers 153 plans in 77 project files: 92 unsteady,
+52 steady and 9 quasi-unsteady.
+[HEC release 1.0.48](https://github.com/HydrologicEngineeringCenter/hec-downloads/releases/tag/1.0.48)
+
+**90 of the 92 registered unsteady plans pass** against strict native 7.0.2 handoffs. Each
+comparison used the original plan inputs and a qualified geometry cache. The two that are not
+equivalent are BaldEagleCrkMulti2D p03 and p06 on the 8-core archived reference: the engine refuses
+both with `input.fingerprint`, because the stock g09 geometry cache that ships in the example archive is
+not the qualified one, so no 8-core comparison exists for them. Their one-core rows are in the
+[one-core release gate](#one-core-release-gate).
+[Per-plan record](stock-702-plans.md) · stock qualification ledger `58fce9b6…` ([evidence index](equivalence.md#evidence-index)).
+Two plans, Chippewa_2D p02 and DavisStormSystem p02, passed with scoped timestamp exceptions; the other
+88 passed with only the three default exceptions.
+
+These limits apply to that result:
+
+- **Geometry caches.** Every comparison reads a qualified, native-refreshed compiled geometry cache
+  (`.gNN.hdf`). This engine does not produce geometry caches. The stock archive's own caches are
+  refused where they differ, for example the distributed Bald Eagle g09 and the IBStageFlowTest
+  and Inline_3Gates caches.
+- **Core count.** The archived references were not captured at one core. All 92 record 8 for the
+  HDF 1D Cores setting (core-count audit `6c3345cd…`, [evidence index](equivalence.md#evidence-index)). See [one-core release gate](#one-core-release-gate).
+- **Capture controls.** Two plans used capture-time controls on a disposable copy: JunctionHydraulics
+  p03 and 3ReachUnsteady p02 disabled a retired bridge-conversion option after confirming the geometry
+  has only cross sections. Rust compiled the original plan in both cases.
+- **UnsteadyEncroachment p03** uses a separately captured plan-conditioned geometry image and the
+  prior p02 result as verified inputs. Cold generation of the encroached tables is not covered.
+- **Bald Eagle g09 (p03, p06).** The archived 8-core stock rows are refused (no 8-core comparison is
+  claimed). On the one-core route the qualified g09 cache is used. An independent fresh native geometry refresh of g09 orders the land-cover `Internal Cells`
+  rows differently: 259 rows in p03 and 296 in p06, the same multiset of 694 pairs, plus two
+  timestamps. Strict comparison against such a refresh therefore fails.
+
+## One-core release gate
+
+The release gate requires native references captured at one core. A 2026-12-06 audit found 0 of
+the 92 archived stock handoffs eligible (`6c3345cd…`). New strict Windows HEC-RAS 7.0.2 one-core captures have been
+made for the 11 registered BaldEagleCrkMulti2D stock plans. Replaying the manifest rows on the Linux
+binary, 10 of the 11 builds are equivalent to their one-core capture with only the three default
+exceptions, using native-compiled geometry caches. Plan p06 differs on Linux in two precipitation weight datasets
+at rounding level (see the table and the next paragraph). Replaying the same rows on the Windows CI binary,
+all 11 are equivalent and p06 is bitwise, so the p06 difference is a platform effect on Linux. The `compare.json` hash of each
+replay is in the plan's row of [equivalence.md](equivalence.md#hec-example-projects-hec-ras-702).
+
+### BaldEagleCrkMulti2D (first-level release bar)
+
+Equivalence on every stock BaldEagleCrkMulti2D plan at HEC-RAS 7.0.2 is the first-level bar for a
+credible release of the unsteady chain. The table covers all 11 registered stock plans. Each one is
+compared with a one-core capture on the one-core route; p03 and p06 are refused on the archived 8-core
+route. The matching solver rows are kept in the fast-unsteady BaldEagle equivalence matrix.
+
+| Plan | Geometry / flow | Feature | Datasets | Archived 7.0.2 (8 cores) | One core, 7.0.2 | Refused when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| p01 | g01 / u01 | Storage area to 2D breach, SWE-ELM | 145 | Bitwise | Bitwise | The stock g01 cache is supplied: it lacks the solver-node and weir tables |
+| p02 | g01 / u01 | Storage area to 2D breach, Diffusion Wave | 145 | Bitwise | Bitwise | The stock g01 cache is supplied |
+| p03 | g09 / u13 | Internal dam breach and gates, single 2D area | 132 | Refused (`input.fingerprint`) | Bitwise (Linux and Windows replays) | The distributed stock g09 cache is supplied (hash differs); the archived 8-core stock row |
+| p04 | g13 / u01 | Storage area to 2D with levee connection | 145 | Bitwise | Bitwise | Any input differs from the fingerprint |
+| p05 | g03 / u02 | Single 2D area with bridge openings | 160 | Bitwise | Bitwise | Any input differs from the fingerprint |
+| p06 | g09 / u03 | DSS6 gridded precipitation and infiltration | 141 | Refused (`input.fingerprint`) | Bitwise on Windows; on Linux, equivalent except two listed precipitation weight datasets | The distributed stock g09 cache is supplied, the DSS6 file differs, or the build lacks DSS support; the archived 8-core stock row |
+| p13 | g06 / u07 | PMF, three 2D areas, 1D structures, DSS inputs | 231 | Bitwise | Bitwise | Any input, including the DSS file, differs from the fingerprint |
+| p15 | g08 / u12 | Refined-grid coupled 1D/2D dam break | 172 | Bitwise | Bitwise | Any input differs from the fingerprint |
+| p17 | g10 / u09 | 2D-to-1D linkage, DSS inputs | 173 | Bitwise | Bitwise | Any input, including the DSS file, differs from the fingerprint |
+| p18 | g11 / u10 | Two 2D areas connected by a weir | 157 | Bitwise | Bitwise | Any input differs from the fingerprint |
+| p19 | g12 / u11 | Storage area to 2D dam break | 134 | Bitwise | Bitwise | Any input differs from the fingerprint |
+
+Sources: [per-plan stock record](stock-702-plans.md) and the replay `compare.json` hashes in
+[equivalence.md](equivalence.md#hec-example-projects-hec-ras-702) for the one-core column. Variant copies outside the stock folder are refused by the
+fingerprint checks. The remaining work for this bar is listed in
+[known-gaps.md](known-gaps.md#baldeaglecrkmulti2d).
+
+The one-core rows are in the replay manifest (`harness/replay_rows.json`) with the arguments each needs
+(`--cores 1 --primary-geometry` for p01, p02, p03, p04, p06 and p19). p06 differs in two datasets under
+`/Event Conditions/Meteorology/Precipitation/2D Flow Areas/BaldEagleCr/` (`Cell Weights`, 1 value, largest
+difference 1.16e-10; `Face Weights`, 2 values, largest difference 5.8e-11), as measured on Linux, and the same on the
+glibc 2.28 CI binary. On Windows the same 11 rows, run from the same manifest on the Windows CI binary of this
+release, are 11 of 11 equivalent and p06 is bitwise. The difference is therefore a platform effect on Linux.
+The manifest row expects `equivalent`, so the Linux replay reports p06 as `different`; that is the expected
+Linux result, limited to exactly these two datasets and values.
+The other 81 stock plans have no one-core reference yet.
+
+## Additional HEC-RAS 7.0.2 bundles
+
+| Case | Coverage | Result |
+| --- | --- | --- |
+| Klawitter p01 (HEC Klawitter 2D tutorial, HEC download) | Five DSS7 discharge hydrographs, five 2D pipe conduits, pond startup | All 152 datasets and both sidecars match. Comparison `b22710dd…` |
+| USGS ScienceBase Toro Negro Lower p08 (Sunny Day, u09, g01) | 1D single reach, restart initial conditions, critical-boundary records, downstream normal depth | All 80 datasets match. `.b08` and `.x01` are byte-identical, and the staged restart matches by SHA-256. The native reference is a strict 7.0.2 handoff with automatic core resolution (8 cores recorded). Five controls are rejected before publication: altered restart, missing restart, altered flow, the plan as authored before capture, and an edited geometry cache. This workspace's build replays the bundle bitwise. A downstream fast-unsteady solve on a one-core execution copy matched 46/46 datasets at L1. Qualification `588c7100…`, comparison `56ff07ea…`, controls `76850cc6…`, workspace replay `d1a81ae5…`, record `86f472a2…`. |
+
+Toro Negro Lower p08 runs on the plan as consumed by the native capture, which set `Write Detailed= 1`.
+It uses the native-refreshed geometry cache. Cold geometry is not claimed, and the other Toro Negro
+plans are refused until each has its own strict capture.
+
+Toro Negro Upper p05 (`RioToroNegroUpperReach.prj`, g01, u04) is pinned to one strict one-core 7.0.2
+pre-solve capture of that plan (`--host-processors 1`). Its `p05.tmp.hdf`
+(105 datasets) matches with no difference outside the default allowlist, and `.b05` and `.x01` are
+byte-identical. The comparison is a single witness with no controls; the result is evidence for the
+profile, not a credited ledger row. See [known gaps](known-gaps.md). Parity report `7c813f4f…` ([evidence index](equivalence.md#evidence-index)).
+
+Amite WA3 p01 (same-area 2D, 7.0.2, `wa3-7.0.2-dss6`) is pinned to one strict one-core 7.0.2 pre-solve
+capture (host `win702-b`, `--host-processors 1`, `UNET D1/D2 Cores` 1, `PS Cores` 1). With the capture's
+consumed plan and geometry carrier, the one-core build gives a `p01.tmp.hdf` of 130 datasets with no
+difference outside the three default volatile attributes (two present), `.b01` and `.x01` byte-identical to
+the capture, and the external DSS copy equivalent (`compare_bundle.py`, default allowlist, no
+container-only difference). The build ran with the committed binary and the fast-preprocess 0.2.0 ledger
+(`9207e4be…d3c6`, row `eBFE/Amite_WA3/Amite_WA3.prj/g01`), and the project pin is the capture's
+consumed project text (`db812ff1…9a78`); no probe-only binary or synthetic ledger is involved (see
+[known gaps](known-gaps.md#amite-wa3-p01-same-area-2d-702)). WA2 (7.0.1) is
+byte-identical to the previous binary and equivalent to its native handoff. The comparison is a single
+witness with no controls and not a credited ledger row. L1 compare report `46ecd8bb…` ([evidence index](equivalence.md#evidence-index)).
+
+## HEC-RAS 7.0.1 field-scale regression cases
+
+These cases are regression evidence at 7.0.1. They have not been requalified at 7.0.2.
+
+| Case | Coverage | Result |
+| --- | --- | --- |
+| USGS ScienceBase Siletz River p08 | 99-hour plan, 61,086-cell 2D area, inline discharge, normal depth | All 105 datasets and both sidecars match, using the qualified compiled geometry. [USGS release](https://www.usgs.gov/data/one-and-two-dimensional-hydraulic-models-siletz-river-oregon) · Comparison `a3a617b3…` |
+| FEMA eBFE Amite WA2 p01 | Field-scale 2D with DSS6 discharge and precipitation excess, eight normal-depth boundaries, two internal weirs | All 114 datasets and both sidecars match, and both DSS6 inputs match by SHA-256. Comparison `54decaff…` |
+
+## Checks made in this repository
+
+**DSS dependency switch.** The workspace moved from a path build of the DSS reader to the crates.io
+release `ras-commander-fast-dss-core = 0.2.0`. Bundles built before and after the switch were
+byte-identical for all five outputs of each plan (`.pNN`, `.pNN.tmp.hdf`, `.bNN`, `.xGG`,
+`build-receipt.json`):
+
+- BaldEagleCrkMulti2D wet p06, which uses DSS6 gridded precipitation
+- Klawitter p01, which uses DSS7 hydrographs
+
+The rebuilt p06 HDF is not byte-identical to the archived 7.0.1-era build. The comparison harness finds
+them logically equivalent: 141 datasets, and only the allowlisted `Project Filename` differs. Both
+sidecars are byte-identical.
+
+**CLI contract.** Integration tests show that an unqualified project is refused with exit code 3,
+that no output or staging directory is left behind, and that input files are unchanged. The tests
+also cover the `.prj NN` plan form, missing inputs (exit 2) and output-location guards (exit 1).
+(`crates/ras-commander-fast-precompute-cli/tests/cli.rs`)
+
+## Partial and unqualified cases
+
+These cases have component evidence only, or none, and the CLI refuses them.
+
+| Case | Highest recorded outcome | Open |
+| --- | --- | --- |
+| FEMA eBFE Upper Guadalupe UPGU1 p01 (Region 6 BLE) | Rust DSS7 rainfall, integrated interpolation and normal-depth face fractions match a retained native 6.3.1 handoff. | Full bundle and a 7.0.2 reference |
+| Sediment case, p04 | Writer round trip of a native 7.0.2 mobile-bed handoff (123 datasets) | Compiling the bundle from the authored project inputs; only the writer round trip of a native handoff has been run |
+| LWI West Fork Calcasieu p01, Upper Calcasieu p06 | Upstream and lateral DSS7 hydrographs and 1D bindings match | Strict native handoff, geometry assembly, sidecars |
+| USGS Cayuga Inlet p12 | HEC-RAS 7.0.2 rejects three authored lateral-weir stationing discrepancies | Native handoff on intact inputs |
+| USGS Silver Creek p07, Kalamazoo p44 | Preflight only | Kalamazoo uses international feet and was screened out |
+| FEMA eBFE Amite WA5 p01, Bosque BLE p02 | Retained native files stop at early plan staging | Complete native handoff |
+
+
+Steady (`.fNN`) and quasi-unsteady (`.qNN`) plans are outside the scope of this engine. The
+FEMA eBFE Pedernales and Denton BLE steady projects serve as rejection controls.
+
+## One-core admission validation
+
+The retained Windows HEC-RAS 7.0.2 pre-solve captures were replayed on a Windows host (`win702-c`).
+`harness/compare_bundle.py` ran with its three default volatile attributes for the
+eleven BaldEagle cases and six stock regression cases. Verify both sidecars and
+the retained capture and executable SHA-256 values in the review package.
+
+The infrastructure batch checks that retained captures outside those legacy
+profiles refuse with a verified geometry pin and a feature diagnostic. Its
+negative controls also cover an absent pin, a changed ledger, changed compiled
+geometry, and an unknown geometry node. Qualify feature compilers in separate
+batches with per-case native comparisons.
+
+### Inline-gate loss compiler
+
+The retained cases are w02 (ContExp p01), w03 (p03), and w04 (p04). Replays
+use the frozen geometry (ledger source host `win702-a`) as the admission pin and the retained
+HEC-RAS 7.0.2 geometry refresh as a carrier dependency for `Last Edited`.
+The two differing timestamp sets are p03 (178 cross sections) and p04
+(26 cross sections). The Rust compiler takes these values from the supplied
+refresh. HEC-RAS timestamp generation remains an open investigation.
+
+Qualify the batch with both sidecars and the unchanged comparator. Run the
+eleven BaldEagle and six stock regressions. Check refusal for the mismatched
+frozen primary without refresh, malformed timestamps, a hydraulic payload
+change, and unqualified feature combinations. This route receives no
+cold-run credit.
+
+### Capture-mode equivalence
+
+`harness/compare_capture_modes.py` compares two native pre-solve bundles from
+byte-identical inputs, one captured with `pre_solve_stop="poll"` and one with
+`pre_solve_stop="solver_create"` (gpt-cmdr/ras-commander#985). It runs the
+unchanged `compare_bundle.compare` with `DEFAULT_ALLOWLIST`, then applies one
+named exclusion, `CAPTURE_MODE_WALLCLOCK_ATTRS`: the per-area `Data Date` and
+`Property Tables Last Computed` attributes under `/Geometry/2D Flow Areas`.
+HEC-RAS stamps both with the wall-clock time during 2D preprocessing. A
+difference is excluded only when both values parse as HEC-RAS timestamps and
+each falls inside its own run's launch/finish window, using the capture host's
+UTC offset. Any other difference fails.
+
+The exclusion applies only to this mode gate. It does not change
+`DEFAULT_ALLOWLIST` or the fast-precompute admission allowlist, where
+`Data Date` remains significant.
+
+### Modified Puls routing
+
+Compare w29 (ModPulsRoutingTes p03, routing active) and w30 (p06,
+routing disabled) against the retained native pre-solve handoffs. Stage
+the verified frozen geometry as primary. Compare both sidecars and the
+temporary plan HDF. The only observed difference between the frozen and
+native geometry is the existing `Geometry Time` exception.
+
+The bundle is **CARRIER** for its frozen native geometry. The routing
+records come from the authored region and curves. Verify refusal for
+unsupported time steps, inconsistent routing cards, an invalid output
+location, and unrelated feature sets. Keep the seventeen common regressions
+and the three inline-gate cases in the qualification evidence.
+
+**Open investigation — ContExp `Last Edited` origin.** Deterministic
+derivation from the frozen inputs and bitwise verification of the 178
+p03 and 26 p04 affected rows are required to reclassify that batch as
+DERIVED. The ContExp refresh still reads those values from its carrier.
+
+## Provenance-normalised cache admission (G1b)
+
+For the nine rows in [known-gaps.md](known-gaps.md#provenance-normalised-cache-admission-g1b),
+`require_geometry` admits a cache whose provenance-normalised fingerprint equals the row's pinned
+value. The pinned cache and the batch-2 native post-run cache of each row were exported on
+a Windows host and fingerprinted, with no HEC-RAS run. Each pinned cache reproduced its existing exact pin.
+The normalised fingerprints of the two caches are equal for all nine rows, including Baxter p02
+after the `/Geometry` root `Terrain File Date` was added to the list.
+
+This check covers the cache **input** with HEC-RAS provenance stamps excluded, not byte equality of
+the caches. It credits no row. Each row still needs a two-binary bitwise replay against its batch-2
+natives. The evidence test is `provenance_pin::tests::g1b_normalised_fingerprints_against_native_caches`
+(`--ignored`; it needs native exports that are not distributed).

@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+publish = false
+repository = "https://github.com/gpt-cmdr/ras-commander-fast-precompute"
+homepage = "https://github.com/gpt-cmdr/ras-commander-fast-precompute"
+authors = ["William M. Katzenmeyer"]
+keywords = ["hec-ras", "hydraulics", "precompute", "hdf5", "flood"]
+categories = ["science", "science::geo"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+roxmltree = "=0.21.2"
+sha2 = "=0.10.9"
+tempfile = "=3.27.0"
+# The sibling engines pin the same reader release.
+hdf5-reader = "=0.12.1"
+flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend"] }
+# The published fast-dss reader (crates.io), in place of a sibling dss-commander-rust checkout.
+dss-core = { package = "ras-commander-fast-dss-core", version = "=0.2.0" }
+
+ras-commander-fast-precompute = { path = "crates/ras-commander-fast-precompute", version = "0.1.0" }
+ras-commander-fast-precompute-writer = { path = "crates/ras-commander-fast-precompute-writer", version = "0.1.0" }
+ras-commander-fast-precompute-sediment = { path = "crates/ras-commander-fast-precompute-sediment", version = "0.1.0" }
+ras-commander-fast-precompute-rain = { path = "crates/ras-commander-fast-precompute-rain", version = "0.1.0" }
+
+[profile.release]
+codegen-units = 1

@@ -1,0 +1,48 @@
+name: Release (verify and publish)
+
+# Manual only. Publishes an existing DRAFT release after verifying it; it never builds anything.
+# The maintainer passes the tag and the SHA-256 of SHA256SUMS that they recorded after running
+# the equivalence rows on the draft's downloaded binaries (docs/releasing.md). The job downloads
+# the draft's assets, requires SHA256SUMS to hash to that value, requires every asset to match its
+# SHA256SUMS line and the draft to hold no other asset, and only then flips the draft to published.
+# Any difference fails the job and leaves the draft untouched. Runs on CLB's self-hosted runner
+# only; there is no registry publishing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the draft release (for example v0.1.0)
+        required: true
+        type: string
+      sums_sha256:
+        description: Expected SHA-256 of SHA256SUMS (64 hex digits)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: verify the draft's assets and publish
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, Linux, X64, clb-ci-linux]
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Verify every asset against SHA256SUMS, then publish
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          EXPECTED_SUMS_SHA256: ${{ inputs.sums_sha256 }}
+        run: |
+          python3 -I scripts/release_tool.py publish --repo "${{ github.repository }}" \
+            --tag "$RELEASE_TAG" --sums-sha256 "$EXPECTED_SUMS_SHA256" --workdir "$RUNNER_TEMP/draft-assets"

@@ -1,0 +1,180 @@
+name: Release (build a draft)
+
+# Builds the release assets and stops at a DRAFT GitHub release. Nothing is published by this
+# workflow. The executables are reproducible from the same source, but the archives and wheels also
+# pack the documentation, so the asset that is tested must be the asset that ships:
+#
+#   1. A tag push (v*), or manual dispatch with an existing tag, builds a command-line archive and
+#      a wheel per platform on CLB's self-hosted runners, writes SHA256SUMS, and creates a draft
+#      release (not a prerelease) holding exactly those files.
+#   2. A maintainer downloads the DRAFT's binaries and runs the equivalence rows on them
+#      (docs/validation.md, docs/releasing.md).
+#   3. A maintainer runs the separate "Release (verify and publish)" workflow with the tag and the
+#      SHA-256 of SHA256SUMS. It downloads the draft's assets, checks every file, and only then
+#      publishes. It never rebuilds.
+#
+# Never runs on a pull request. Every job runs on CLB runners only; the Linux runner has no gh CLI,
+# so the release is created through the REST API by scripts/release_tool.py. There is no crates.io
+# or PyPI job: this engine is not published to either registry.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build (for example v0.1.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+jobs:
+  version:
+    name: tag and versions agree
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Linux, X64, clb-ci-linux]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Tag, workspace and wheel versions agree
+        run: |
+          python - <<'PY'
+          import os, pathlib, re, tomllib
+          workspace = tomllib.loads(pathlib.Path('Cargo.toml').read_text())['workspace']['package']['version']
+          wheel = tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version']
+          # A release has the same spelling in both (0.1.0); a pre-release Cargo 0.1.0-dev is PEP 440 0.1.0.dev0.
+          pep440 = re.sub(r'-dev$', '.dev0', workspace)
+          tag = os.environ['RELEASE_TAG']
+          assert wheel == pep440, (workspace, wheel)
+          assert tag == 'v' + workspace, (tag, workspace)
+          print('release', tag)
+          PY
+
+  build:
+    name: build (${{ matrix.platform }})
+    needs: version
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x86_64
+            runner: [self-hosted, Windows, X64, clb-ci-windows]
+            target: x86_64-pc-windows-msvc
+            suffix: .exe
+          - platform: linux-x86_64
+            runner: [self-hosted, Linux, X64, clb-ci-linux]
+            target: x86_64-unknown-linux-gnu
+            suffix: ''
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Isolate Windows Rustup state
+        if: runner.os == 'Windows'
+        shell: bash
+        run: printf 'RUSTUP_HOME=%s\n' "$(cygpath -w "$RUNNER_TEMP/rustup")" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: ${{ matrix.target }}
+      - name: Put the toolchain's cargo on PATH
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cargo_exe="$(rustup which cargo)"
+          cargo_exe="${cargo_exe//\\//}"
+          echo "${cargo_exe%/*}" >> "$GITHUB_PATH"
+      # Windows executables carry the link time and a random PDB signature, and dependency panic
+      # locations carry the runner's cargo path, so two builds of one source differ. These flags remove
+      # both (scripts/windows-repro-flags.py); they change no behaviour and are not used on Linux.
+      - name: Reproducible Windows build flags
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python scripts/windows-repro-flags.py >> "$GITHUB_ENV"
+      - name: Fixture-free tests
+        shell: bash
+        run: cargo test --workspace --locked --target "${{ matrix.target }}"
+      - name: Command-line archive
+        shell: bash
+        run: bash scripts/package-cli.sh "$RELEASE_TAG" "${{ matrix.platform }}" "${{ matrix.target }}" "${{ matrix.suffix }}"
+      - name: Wheel (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          python -m pip install maturin==1.15.0
+          python -m maturin build --release --locked --out dist --target "${{ matrix.target }}"
+      - name: Wheel (Linux, manylinux_2_28 through zig)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python -m pip install maturin==1.15.0 ziglang==0.15.2
+          export PATH="$(python -c "import os, ziglang; print(os.path.dirname(ziglang.__file__))"):$PATH"
+          python -m maturin build --release --locked --out dist --target "${{ matrix.target }}" \
+            --zig --compatibility manylinux_2_28
+      - name: Linux glibc floor 2.28 (archive and wheel)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: python3 -I scripts/check-glibc-floor.py --floor 2.28 dist/*.tar.gz dist/*.whl
+      - name: Installed wheel smoke test
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/smoke"
+          if [ "$RUNNER_OS" = "Windows" ]; then py="$RUNNER_TEMP/smoke/Scripts/python"; else py="$RUNNER_TEMP/smoke/bin/python"; fi
+          "$py" -m pip install --no-deps --no-index --find-links dist ras-commander-fast-precompute
+          "$py" -c "import shutil, subprocess, sysconfig; d = sysconfig.get_path('scripts'); [subprocess.run([shutil.which(n, path=d), *a], check=True) for n, a in (('fast-precompute', ['--version']),)]; assert shutil.which('fast-precompute-hdf-writer', path=d)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 90
+
+  draft-release:
+    name: draft release and SHA256SUMS (publishes nothing)
+    needs: build
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Linux, X64, clb-ci-linux]
+    timeout-minutes: 20
+    # Only this job can write to the repository.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: Write SHA256SUMS
+        run: |
+          python3 -I scripts/release_tool.py sums dist | tee sums.sha256
+          cat dist/SHA256SUMS
+      - name: Create the DRAFT release holding exactly these files
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/release_tool.py create-draft --repo "${{ github.repository }}" --tag "$RELEASE_TAG" --dir dist
+      - name: Next step
+        run: |
+          echo "Draft ready for $RELEASE_TAG. SHA256SUMS sha256: $(cat sums.sha256)"
+          echo "Run the equivalence rows on the draft's binaries, then run 'Release (verify and publish)'."

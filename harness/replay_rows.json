@@ -1,0 +1,2420 @@
+{
+ "schema": "fast-precompute-replay-rows/1",
+ "description": "Rows replayed against the draft release's binaries. Location ids are abstract; the folders behind them are supplied to harness/replay_rows.py with --locations and are not part of this repository.",
+ "stock_ledger_sha256": "58fce9b6ea8f66e46fa7b8a0f876336231d0b5974e7cc260504f1180d403256f",
+ "rows": [
+  {
+   "id": "stock-702/sedrulelat-p05",
+   "kind": "stock",
+   "plan_file": "SedRuleLat.p05",
+   "stem": "SedRuleLat",
+   "plan": "05",
+   "native_location": "stock-702/sedrulelat-p05",
+   "native_outputs": {
+    "SedRuleLat.b05": "cb0f3e2126c596059e69c86eb113328fb3ca1ead5b9c41fe3007e949dbab1106",
+    "SedRuleLat.p05.tmp.hdf": "f15f0ea6fc36d0ec2c3c86451dfa16d5fb0f7012252f07d2a8b32e309b8fac9f",
+    "SedRuleLat.x03": "4e2965f589bd110015a638762a490a0381bc1edf179233801c368a759e0a460b"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/sedrulelat-p05",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baxter-p02",
+   "kind": "stock",
+   "plan_file": "Baxter.p02",
+   "stem": "Baxter",
+   "plan": "02",
+   "native_location": "stock-702/baxter-p02",
+   "native_outputs": {
+    "Baxter.b02": "840b20eb33809a543fb78f6fa2d2a3472ad813a334e79f979c8f26d2a0d0718d",
+    "Baxter.p02.tmp.hdf": "dbd82b7660be9298faee6b3dd75207de1895bcec39c739faa02e6dcc9ae55d39",
+    "Baxter.x02": "04a1df91e270edaa5eb8cfa9ad867f855bec4a30b5b23a795bd38d1cc1f84d11"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baxter-p02",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagle-p01",
+   "kind": "stock",
+   "plan_file": "BaldEagle.p01",
+   "stem": "BaldEagle",
+   "plan": "01",
+   "native_location": "stock-702/baldeagle-p01",
+   "native_outputs": {
+    "BaldEagle.b01": "a16d76f31f172490be3eb8a3f14e552f780573de60a9ebf48170e19efe4f688c",
+    "BaldEagle.p01.tmp.hdf": "e73a16fa3c4302b515b7b8cd19a5a70f44ad0ab9d822a7a2c1a02e58cea18237",
+    "BaldEagle.x01": "75c88c02f6ec0d63e04cced8f6c5ce3292f8757e89998a422d6de525314395bf"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagle-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/beaver-p03",
+   "kind": "stock",
+   "plan_file": "beaver.p03",
+   "stem": "beaver",
+   "plan": "03",
+   "native_location": "stock-702/beaver-p03",
+   "native_outputs": {
+    "beaver.b03": "0ce9787fc8c9ba10f56ef84958b38ea7858c2debf443dfeadc5fc3f13998278b",
+    "beaver.p03.tmp.hdf": "8c5004b91ce94ecb944f6f569986d038d82cfebcee3c21de7cd05056802bc13e",
+    "beaver.x01": "4a4806dcae2cb48baa111bd6ff4e52cc8c559b1ca0ff0ff47371b0a9f61481a7"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/beaver-p03",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/contexp-p01",
+   "kind": "stock",
+   "plan_file": "ContExp.p01",
+   "stem": "ContExp",
+   "plan": "01",
+   "native_location": "stock-702/contexp-p01",
+   "native_outputs": {
+    "ContExp.b01": "19ecb07e5eee60063703a4bf76ef35a9210a13b6e09bc161c2d280cd6b8616de",
+    "ContExp.p01.tmp.hdf": "248fcee65ac3e95b6716b4da2e8a5a9c6be4261eb0ffccaa999ebc1cdf123c7f",
+    "ContExp.x01": "d2076f73b238bdb08435f1decf889b61b852cb449906f627548f252dcdd996f5"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/contexp-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/contexp-p03",
+   "kind": "stock",
+   "plan_file": "ContExp.p03",
+   "stem": "ContExp",
+   "plan": "03",
+   "native_location": "stock-702/contexp-p03",
+   "native_outputs": {
+    "ContExp.b03": "51c5a3ea749ff09562a7e433fb65eb741bf85b2d7fca26db4bdaeadce7a64c9d",
+    "ContExp.p03.tmp.hdf": "0001c0386bf1766f38b0c2e198d78f836b8692f276b9269ee86cd9aea174bedd",
+    "ContExp.x02": "2b6f2574fc72b924b80975bed7e2c166e25265812a7eea3f3065095ed6728b1c"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/contexp-p03",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/contexp-p04",
+   "kind": "stock",
+   "plan_file": "ContExp.p04",
+   "stem": "ContExp",
+   "plan": "04",
+   "native_location": "stock-702/contexp-p04",
+   "native_outputs": {
+    "ContExp.b04": "af24efa6cca3edb96d53eb3a0633849ff5070b425752f12e2c4fd9de6cd9d28a",
+    "ContExp.p04.tmp.hdf": "72b35ff58e64800951e9918255d74e0a7e818fac0244a59693f6580379df910c",
+    "ContExp.x03": "3f1e4f2e0adbbb07fde59150565192de2aa7b134369a0753c24ef2b2177e91b2"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/contexp-p04",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/beav-culvert-p01",
+   "kind": "stock",
+   "plan_file": "Beav_Culvert.p01",
+   "stem": "Beav_Culvert",
+   "plan": "01",
+   "native_location": "stock-702/beav-culvert-p01",
+   "native_outputs": {
+    "Beav_Culvert.b01": "83b9ef2d5496680b4aa985bc4ecc7883578426bfc807f88e2b8a6f48ae2e79ab",
+    "Beav_Culvert.p01.tmp.hdf": "b8e830bf1e616d1ecbab2e96f0e0f1a7ebec5b00e327a3c1215744a5e7b17e6f",
+    "Beav_Culvert.x01": "396d7f79fa39776c694496cd41d6a00a569014136a46ef92e321a800ed58ec74"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/beav-culvert-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/culvertflap-p01",
+   "kind": "stock",
+   "plan_file": "CulvertFlap.p01",
+   "stem": "CulvertFlap",
+   "plan": "01",
+   "native_location": "stock-702/culvertflap-p01",
+   "native_outputs": {
+    "CulvertFlap.b01": "c7c69b407d409e2dacb24f72dcb1e61765857571607a8bf7fc7fd021e5b14ce2",
+    "CulvertFlap.p01.tmp.hdf": "69c743e5de406c5804eb967dab0825843362fe65b9e2d8cd00487976c6edd5fe",
+    "CulvertFlap.x01": "d776a6a4de52a1638fbc42e8a7ef14673c17ad5e9b1b931950ab8e0b94ab48a4"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/culvertflap-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p02-dam-breaching",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p02",
+   "stem": "BaldEagleDamBrk",
+   "plan": "02",
+   "native_location": "stock-702/baldeagledambrk-p02-dam-breaching",
+   "native_outputs": {
+    "BaldEagleDamBrk.b02": "9fee6cde7d90b23abcc3d4063f48fdec44bb6fb3dc1226865a3cc96f1bacf70e",
+    "BaldEagleDamBrk.p02.tmp.hdf": "38b12edfe5f26578faf85b9fe15cee10d4b857b0cf5317a412fb811946649f46",
+    "BaldEagleDamBrk.x02": "c7c6c739684e97611885874f6d4ff2253b31f03ccd4f809b268688af80e48498"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p02-dam-breaching",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p03-dam-breaching",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p03",
+   "stem": "BaldEagleDamBrk",
+   "plan": "03",
+   "native_location": "stock-702/baldeagledambrk-p03-dam-breaching",
+   "native_outputs": {
+    "BaldEagleDamBrk.b03": "96e6a3163fa528e5f4637180088d2a40949c6058af86d49df4c846c4b3ad0e54",
+    "BaldEagleDamBrk.p03.tmp.hdf": "86495897f97f4068320ee2b182fe67d3bc6af2e77e065726d7adfe872c659ca4",
+    "BaldEagleDamBrk.x02": "8c7899966a3972b06d1497def58826341224f8513ce3289695b845d76cf3a1a4"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p03-dam-breaching",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p04-dam-breaching",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p04",
+   "stem": "BaldEagleDamBrk",
+   "plan": "04",
+   "native_location": "stock-702/baldeagledambrk-p04-dam-breaching",
+   "native_outputs": {
+    "BaldEagleDamBrk.b04": "86ef78bef680603b57d32a4f791a1674e8d83ce09800ce73d9c839b2fa09668a",
+    "BaldEagleDamBrk.p04.tmp.hdf": "79a1b17173526c674d7a3dc533ef999d6963487ec2fac5fe6ebe92ae864f443c",
+    "BaldEagleDamBrk.x01": "24bc0ee616906b912f9238fc4b6f0da595c1310e299fb00fb163adcd614dfb29"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p04-dam-breaching",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p05-dam-breaching",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p05",
+   "stem": "BaldEagleDamBrk",
+   "plan": "05",
+   "native_location": "stock-702/baldeagledambrk-p05-dam-breaching",
+   "native_outputs": {
+    "BaldEagleDamBrk.b05": "6a870b2dd2437c1e5115a37fb99f3e05a8d6c4d4ab4c53703b7f31d4217024d0",
+    "BaldEagleDamBrk.p05.tmp.hdf": "c0aafb7b93f93ad65475b5abe611d42c225fc1b4108644bdb22c05531edb3ded",
+    "BaldEagleDamBrk.x01": "8de6b6f75fcb8bbe7d80d17a1ed860eab080614f93cd00f54602d28c0810b927"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p05-dam-breaching",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p06-dam-breaching",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p06",
+   "stem": "BaldEagleDamBrk",
+   "plan": "06",
+   "native_location": "stock-702/baldeagledambrk-p06-dam-breaching",
+   "native_outputs": {
+    "BaldEagleDamBrk.b06": "746d8f719a122f90c9ffb052e41dfa911df3a651cb70dfebbdb5ccf399c59bb7",
+    "BaldEagleDamBrk.p06.tmp.hdf": "39a11bdd2c69a8f5f6f04bd45798c1a048d985b53e4cfbc1595215f683ae7d30",
+    "BaldEagleDamBrk.x02": "59d70b8bab0ce7b45f146409e8e3cdee621e6726a2f1c7695babcbc040d48419"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p06-dam-breaching",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p07",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p07",
+   "stem": "BaldEagleDamBrk",
+   "plan": "07",
+   "native_location": "stock-702/baldeagledambrk-p07",
+   "native_outputs": {
+    "BaldEagleDamBrk.b07": "0744ef43a18001640f176237825d5234a53f68d970d7572b81d31cfa66805bba",
+    "BaldEagleDamBrk.p07.tmp.hdf": "978be238b8291867b2d695b0700a37ef66f6effaa6a1a475a7a142f6f23d9536",
+    "BaldEagleDamBrk.x02": "d13ea6273b09403db1b608d98818ebc72a5ab74eef3d657891a6f237a250bd99"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p07",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p08",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p08",
+   "stem": "BaldEagleDamBrk",
+   "plan": "08",
+   "native_location": "stock-702/baldeagledambrk-p08",
+   "native_outputs": {
+    "BaldEagleDamBrk.b08": "b3faad7505c9c255070560816cf0e4fab7d57b2ac2bf5a17203dd2403756a518",
+    "BaldEagleDamBrk.p08.tmp.hdf": "9ead246a066539953a32c769f5942c0d6134193890d3b30b0658a9130c8a80f3",
+    "BaldEagleDamBrk.x03": "211916ae88b6db70d2799828cf6f5d6bceef33e7d9ba221ec12f22ee6f98bc86"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p08",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p09",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p09",
+   "stem": "BaldEagleDamBrk",
+   "plan": "09",
+   "native_location": "stock-702/baldeagledambrk-p09",
+   "native_outputs": {
+    "BaldEagleDamBrk.b09": "5d7ad8eb572f5fe702fcfa3956b45244546b8263c7047b860d8a6d4af7c6f15f",
+    "BaldEagleDamBrk.p09.tmp.hdf": "a5456e736302984bb676b8605a519a4fb03d22e2621b7fc183eed52a84cab612",
+    "BaldEagleDamBrk.x02": "de6ffeac0f14d10dc7764005051732c1b04a7f10284d4a573b446936ec73135b"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p09",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p10",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p10",
+   "stem": "BaldEagleDamBrk",
+   "plan": "10",
+   "native_location": "stock-702/baldeagledambrk-p10",
+   "native_outputs": {
+    "BaldEagleDamBrk.b10": "9102579d5220e4bff5b30ceb15ca4637120ef87635e46b9b11f96b8910ab69b4",
+    "BaldEagleDamBrk.p10.tmp.hdf": "004fc18753fca78a6481ffe45eae9129aee93286a64ce7f31f2632a7254091be",
+    "BaldEagleDamBrk.x02": "05930abb2c956ecf75bbd8f209068d7d1a03bdd14fd2633381c92939ebd04a3a"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p10",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p11",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p11",
+   "stem": "BaldEagleDamBrk",
+   "plan": "11",
+   "native_location": "stock-702/baldeagledambrk-p11",
+   "native_outputs": {
+    "BaldEagleDamBrk.b11": "ad1992a0d119c93dfaed7c0a58788e02c65cc52533691bb0a7d99ce69b4d4445",
+    "BaldEagleDamBrk.p11.tmp.hdf": "a9238cb5145b4c61d281a5bd1fe7b2251ab0105b796a81917bfaf9d5927f6657",
+    "BaldEagleDamBrk.x01": "702d78f3fa9e7aac1d74ac610ff310bce48c45a6d9aaf346607de65ab0cf1720"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p11",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/elevcontroledgates-p01",
+   "kind": "stock",
+   "plan_file": "ElevControledGates.p01",
+   "stem": "ElevControledGates",
+   "plan": "01",
+   "native_location": "stock-702/elevcontroledgates-p01",
+   "native_outputs": {
+    "ElevControledGates.b01": "98ae8dc79ad25cd5743044d9179217d7ef6a99443052a6615e5abe2ee23d4357",
+    "ElevControledGates.p01.tmp.hdf": "29ffb7a63754cd3b3985eec5ea20ffbac385b082570e365ba74b2eb374a5231e",
+    "ElevControledGates.x01": "46b3aa0099402c2b8314316772c0485344c6bcabc1fbd2674cee4d302dc89a00"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/elevcontroledgates-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/inline-3gates-p01",
+   "kind": "stock",
+   "plan_file": "Inline_3Gates.p01",
+   "stem": "Inline_3Gates",
+   "plan": "01",
+   "native_location": "stock-702/inline-3gates-p01",
+   "native_outputs": {
+    "Inline_3Gates.b01": "a360568bb64760866344e30f8326fd693481b483bf8e4aa6fab1d1a04478e46f",
+    "Inline_3Gates.p01.tmp.hdf": "844944853ae50afb725c8da7ea6b2efcda7b3e6205a7eb778c2bc1dd59e37748",
+    "Inline_3Gates.x01": "aa7f9819e1689a7b01054997bcfe6d6cab3138ada1abacbd587bad829ac697fa"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/inline-3gates-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/ibstageflowtest-p01",
+   "kind": "stock",
+   "plan_file": "IBStageFlowTest.p01",
+   "stem": "IBStageFlowTest",
+   "plan": "01",
+   "native_location": "stock-702/ibstageflowtest-p01",
+   "native_outputs": {
+    "IBStageFlowTest.b01": "17d6712cbe81d0f7eae7da1d22c7c08652d37c17ada4ba94a7956526f1755bec",
+    "IBStageFlowTest.p01.tmp.hdf": "ec5b9aacacbc8e20f66c95271552941c86a7016847effbd7f03b9445c70f3630",
+    "IBStageFlowTest.x01": "aa7f9819e1689a7b01054997bcfe6d6cab3138ada1abacbd587bad829ac697fa"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/ibstageflowtest-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/junctionhydraulics-p01",
+   "kind": "stock",
+   "plan_file": "JunctionHydraulics.p01",
+   "stem": "JunctionHydraulics",
+   "plan": "01",
+   "native_location": "stock-702/junctionhydraulics-p01",
+   "native_outputs": {
+    "JunctionHydraulics.b01": "4fcc326863e86a6da92076aef495276a060957ca02772a6294c35c71a6f45964",
+    "JunctionHydraulics.p01.tmp.hdf": "34ad033b5b05c6fa242fe6ae212dce4c54d9dedfb01e639c9f74229c89afe32a",
+    "JunctionHydraulics.x01": "ebd9b438ff353c51d750c5b57332f241d2a0e89df3f9a76b697aed31aa11a704"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/junctionhydraulics-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/junctionhydraulics-p02",
+   "kind": "stock",
+   "plan_file": "JunctionHydraulics.p02",
+   "stem": "JunctionHydraulics",
+   "plan": "02",
+   "native_location": "stock-702/junctionhydraulics-p02",
+   "native_outputs": {
+    "JunctionHydraulics.b02": "11bf59c639b475c5c0dea1797f190eba9fcb01f264a5d3d562ec1d085341537c",
+    "JunctionHydraulics.p02.tmp.hdf": "6b46d258d1b7302641594441975ea633302cc9c288bc188ba11c3c9ac0059cee",
+    "JunctionHydraulics.x02": "b72606d2afe5a11c50420d09a4ffc58e0edc993bf113d1efbc07ffd1d9880935"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/junctionhydraulics-p02",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/junctionhydraulics-p03",
+   "kind": "stock",
+   "plan_file": "JunctionHydraulics.p03",
+   "stem": "JunctionHydraulics",
+   "plan": "03",
+   "native_location": "stock-702/junctionhydraulics-p03",
+   "native_outputs": {
+    "JunctionHydraulics.b03": "d2c61ffba50c132d578d9c7e8be9e87299f57ce01810b6d17a5647b9a00a14af",
+    "JunctionHydraulics.p03.tmp.hdf": "38d9d5d7c30b9d9d9192a282c57ce2622bf146f6f47eaf1df98da6e82b91b1fc",
+    "JunctionHydraulics.x04": "ccd495227949f53408a7822fbde0dc9513c9b56fa636a34ad575edd36a66f5f4"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/junctionhydraulics-p03",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/junctionhydraulics-p04",
+   "kind": "stock",
+   "plan_file": "JunctionHydraulics.p04",
+   "stem": "JunctionHydraulics",
+   "plan": "04",
+   "native_location": "stock-702/junctionhydraulics-p04",
+   "native_outputs": {
+    "JunctionHydraulics.b04": "ab78eeb4bacadd61ae9fd02fbe90b115db55e427b6ad5b8eb2f759dc656e6241",
+    "JunctionHydraulics.p04.tmp.hdf": "a80b878d430b5754aedc60a60390be572f695e9e8662f6ed9a9178b1c096a5e6",
+    "JunctionHydraulics.x03": "bd0e2cfadcefb40d95976ea4bd2ad24ba7ef26b44eb34c23b1bbefcc2ebe3191"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/junctionhydraulics-p04",
+   "exclude_from_input": [
+    "rust.b",
+    "rust.hdf",
+    "rust.x"
+   ]
+  },
+  {
+   "id": "stock-702/twogategrps-p01",
+   "kind": "stock",
+   "plan_file": "TwoGateGrps.p01",
+   "stem": "TwoGateGrps",
+   "plan": "01",
+   "native_location": "stock-702/twogategrps-p01",
+   "native_outputs": {
+    "TwoGateGrps.b01": "f52e164941df4f2c605c945686d392c66f67d72b88e69811ad2fc5b2ee76e063",
+    "TwoGateGrps.p01.tmp.hdf": "5f1f072ca331f4c2f1f52577d93e4a72940b5b3020a1c06d8c7f6e6b4d5ccbfe",
+    "TwoGateGrps.x01": "f83f2cb756c35c5483d39a48169a262a6293afe862644f59a0f382cb9f9d41bb"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/twogategrps-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/latmultxs-p01",
+   "kind": "stock",
+   "plan_file": "LatMultXS.p01",
+   "stem": "LatMultXS",
+   "plan": "01",
+   "native_location": "stock-702/latmultxs-p01",
+   "native_outputs": {
+    "LatMultXS.b01": "11b47c642d1f74848ec861bcfcd3cfc0c114da1007530a87ab6e18d594c63a44",
+    "LatMultXS.p01.tmp.hdf": "fe0da445ee38392769d8bee647579d9d4497a8d2fa124c2e956aeccedb2a87d1",
+    "LatMultXS.x01": "da17e844dc5827a5dfb266acdc28e1b89a12cc4b635bfcda07149d9a08700265"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/latmultxs-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/3reach-with-lat-p01",
+   "kind": "stock",
+   "plan_file": "3Reach_with_Lat.p01",
+   "stem": "3Reach_with_Lat",
+   "plan": "01",
+   "native_location": "stock-702/3reach-with-lat-p01",
+   "native_outputs": {
+    "3Reach_with_Lat.b01": "9e0f505e2eefe2bfb72e7c1b87e48ac7fbc775d45cb798305504c05a1da60bce",
+    "3Reach_with_Lat.p01.tmp.hdf": "023b505e602c2031852b8c1798235dcdd19597f4a7fb8557ad0843f3b451534e",
+    "3Reach_with_Lat.x01": "0a5048f38486dd040fd8902b6c99f9c65cef708a39de05c856c020018152decd"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/3reach-with-lat-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/beav-lateral-p01",
+   "kind": "stock",
+   "plan_file": "Beav_Lateral.p01",
+   "stem": "Beav_Lateral",
+   "plan": "01",
+   "native_location": "stock-702/beav-lateral-p01",
+   "native_outputs": {
+    "Beav_Lateral.b01": "33872dd58dab966d0b162f23c008a3feeb32697704f0aacc7af7a657a9600973",
+    "Beav_Lateral.p01.tmp.hdf": "6bc224e4f1fc71795b89b68f04375ed3f54002e19b31503ee85d5415bfc27f3c",
+    "Beav_Lateral.x01": "a793272674beb64ae924c0846d35077337c26f810ad74457c64290044ba78a8f"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/beav-lateral-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/latweirculverts-p01",
+   "kind": "stock",
+   "plan_file": "LatWeirCulverts.p01",
+   "stem": "LatWeirCulverts",
+   "plan": "01",
+   "native_location": "stock-702/latweirculverts-p01",
+   "native_outputs": {
+    "LatWeirCulverts.b01": "c942ffc4e5cc5829d08d5d079cb60d863872a71cf970351b06156d3c2cf333ac",
+    "LatWeirCulverts.p01.tmp.hdf": "fd2643753e9efbc3573334e3c972b8c789b63dfd6794286a3c6ffaf72dad6710",
+    "LatWeirCulverts.x01": "e711d33437b8eab4ec595cd49fb268088e00ca87ebe083c7594b46d4d2d85e14"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/latweirculverts-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/leveebreach-p01",
+   "kind": "stock",
+   "plan_file": "LeveeBreach.p01",
+   "stem": "LeveeBreach",
+   "plan": "01",
+   "native_location": "stock-702/leveebreach-p01",
+   "native_outputs": {
+    "LeveeBreach.b01": "68d607e422f9277b8737ea34df6fc41c9d9d30bcbef5172eecb6cc2028be0347",
+    "LeveeBreach.p01.tmp.hdf": "faf735d92352c76f3de36b71e41411a56476448dc34ab1d7d9c140cd60ab96b2",
+    "LeveeBreach.x01": "7911531b4fb7bd1502b142d001e955b92e4b7ca7b993853fa0178fe735db0249"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/leveebreach-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/mixedflow-p02",
+   "kind": "stock",
+   "plan_file": "MixedFlow.p02",
+   "stem": "MixedFlow",
+   "plan": "02",
+   "native_location": "stock-702/mixedflow-p02",
+   "native_outputs": {
+    "MixedFlow.b02": "5bd1e85d71a077ab683f80e8d0802c5c93eea9b937434db7c111deeec59f7f63",
+    "MixedFlow.p02.tmp.hdf": "c71c1c0252f44197accade696ff6a1d59736845b2a7e21de821b3d841d0b62c2",
+    "MixedFlow.x01": "217666a5228335690a7d70d2c08bc21516b611c218a42c76d15c61ea23a6afee"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/mixedflow-p02",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/3reachunsteady-p01",
+   "kind": "stock",
+   "plan_file": "3ReachUnsteady.p01",
+   "stem": "3ReachUnsteady",
+   "plan": "01",
+   "native_location": "stock-702/3reachunsteady-p01",
+   "native_outputs": {
+    "3ReachUnsteady.b01": "7bbffa9181bb4fb06bda3583b027c31091548e2bbdbb880ef25cb3341c64f807",
+    "3ReachUnsteady.p01.tmp.hdf": "482e28b28e7c16d600905f7b1a48dd398389c9718a94c5821e7ad78d5393156d",
+    "3ReachUnsteady.x01": "379d74fa786ac6ccb996932476df7ee89ce39d745cb318113f5ce450e2c07e7f"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/3reachunsteady-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/3reachunsteady-p02",
+   "kind": "stock",
+   "plan_file": "3ReachUnsteady.p02",
+   "stem": "3ReachUnsteady",
+   "plan": "02",
+   "native_location": "stock-702/3reachunsteady-p02",
+   "native_outputs": {
+    "3ReachUnsteady.b02": "557d7fb1dd30920715e7eebf48a4d1c96744653dd25218f74a267049ced70a08",
+    "3ReachUnsteady.p02.tmp.hdf": "eadfdc40c233e2e2e9473b11d3e4f895f09fd589ff56124ee2b903f42d0ebf17",
+    "3ReachUnsteady.x02": "2091ea97f55ed2c8552ca4e4b9c7b73e701c8b226becab115d67efd6713859ef"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/3reachunsteady-p02",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/rock-test-p02",
+   "kind": "stock",
+   "plan_file": "ROCK_TEST.p02",
+   "stem": "ROCK_TEST",
+   "plan": "02",
+   "native_location": "stock-702/rock-test-p02",
+   "native_outputs": {
+    "ROCK_TEST.b02": "1e18bcd5f93a28a569150e05aa0050408e5469c8cc5d7466c2965c48963982d6",
+    "ROCK_TEST.p02.tmp.hdf": "c8b5c03093c3f34d5e7dad5cf05a3f063e220ed75687f8bf85f9186c2ebd3614",
+    "ROCK_TEST.x02": "68dd6efb5931aaa1944c2c5802c719fa89fe0e47c9cb92a2d6d71c7d133b121c"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/rock-test-p02",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/stpaul-p03",
+   "kind": "stock",
+   "plan_file": "StPaul.p03",
+   "stem": "StPaul",
+   "plan": "03",
+   "native_location": "stock-702/stpaul-p03",
+   "native_outputs": {
+    "StPaul.b03": "2e886f5e474474483add75ac87058dc3cbddf3a77a2ddf31514a1e0847f8a0cd",
+    "StPaul.p03.tmp.hdf": "5e5d58ab971186382470813cf19583bf065d0f7aaede7199bb43afbf8fc3a4dc",
+    "StPaul.x02": "caa0214e5153f9b98108c8fd3cc5320fa12a95554dbf9dc9ecd1102803167441"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/stpaul-p03",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/pumprule-p03",
+   "kind": "stock",
+   "plan_file": "PumpRule.p03",
+   "stem": "PumpRule",
+   "plan": "03",
+   "native_location": "stock-702/pumprule-p03",
+   "native_outputs": {
+    "PumpRule.b03": "98c2fea388fb85a274c452d3235c21a58988e6e3abe6f7151df5989da5e2c650",
+    "PumpRule.p03.tmp.hdf": "d6e45c501fbf8326932856c73938cc569d4099ee2a308fd86aaa1c9c839de3ca",
+    "PumpRule.x01": "4ab914cf3c89931c7cd6dff825db7943240daea6013044e5c51a118cb96e8558"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/pumprule-p03",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/pumps-p01-pumping-station-with-rules",
+   "kind": "stock",
+   "plan_file": "Pumps.p01",
+   "stem": "Pumps",
+   "plan": "01",
+   "native_location": "stock-702/pumps-p01-pumping-station-with-rules",
+   "native_outputs": {
+    "Pumps.b01": "c9265bd9f730913c1e7ba3c119d98d1f356029e46741f46e43afdf5212c99fd1",
+    "Pumps.p01.tmp.hdf": "4dde3b5f0b747ea108a8d985c2e716a72bf87649d5192dcece996b1c05ae67ec",
+    "Pumps.x01": "9466dfca79dc03454df04fb8142897915a2f90cc9f3ad458421f488713a5010c"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/pumps-p01-pumping-station-with-rules",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/pumps-p01-pumping-station",
+   "kind": "stock",
+   "plan_file": "Pumps.p01",
+   "stem": "Pumps",
+   "plan": "01",
+   "native_location": "stock-702/pumps-p01-pumping-station",
+   "native_outputs": {
+    "Pumps.b01": "4f31028fc0c14659b25a2e5d79627932375dc688f90c57e9656dceb96c51a767",
+    "Pumps.p01.tmp.hdf": "ec01b374eb4a54bacb4f8bb9bcc95898f59e588c4fc39cccef3d13be7d92b413",
+    "Pumps.x01": "9466dfca79dc03454df04fb8142897915a2f90cc9f3ad458421f488713a5010c"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/pumps-p01-pumping-station",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/canal-p01",
+   "kind": "stock",
+   "plan_file": "Canal.p01",
+   "stem": "Canal",
+   "plan": "01",
+   "native_location": "stock-702/canal-p01",
+   "native_outputs": {
+    "Canal.b01": "f7724afdf3b5863c45cb3516490cdb2a182b33ed9098cd4e30e20f23f2b48e14",
+    "Canal.p01.tmp.hdf": "0616f4cc236656ed5e3645bc2eda5a7a8d22fc2e54174a6254f719e7b89f4289",
+    "Canal.x01": "a53426c44319420d81d8c7fad395acc74a4940b28d037df78f14c64126b3a5eb"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/canal-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/ruleandtimeseries-p01",
+   "kind": "stock",
+   "plan_file": "RuleAndTimeSeries.p01",
+   "stem": "RuleAndTimeSeries",
+   "plan": "01",
+   "native_location": "stock-702/ruleandtimeseries-p01",
+   "native_outputs": {
+    "RuleAndTimeSeries.b01": "ddb0b070372f0a2feb49e5269f45414cee7a708eb1ab0b60e5d8e828871846b9",
+    "RuleAndTimeSeries.p01.tmp.hdf": "131ccb9f523cf868b18737c14cd95561edd42faba39bb26afcbfd9c679e5691d",
+    "RuleAndTimeSeries.x01": "fa0ec9881ee3eb807411f2bae89c182919d08109c4e963ae9c9608ad9f12c4f4"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/ruleandtimeseries-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/rulepoolandlat-p01",
+   "kind": "stock",
+   "plan_file": "RulePoolAndLat.p01",
+   "stem": "RulePoolAndLat",
+   "plan": "01",
+   "native_location": "stock-702/rulepoolandlat-p01",
+   "native_outputs": {
+    "RulePoolAndLat.b01": "c6438992f92b965cf1de9f5c6b7e46afbfacbd92d9b94661b8ba5668adfaa208",
+    "RulePoolAndLat.p01.tmp.hdf": "e31136ed4acafbd7836cc917e6dbd29a98f322fc43ae8f39f1a2667c3f46d6ea",
+    "RulePoolAndLat.x01": "d5faa129c1581b55c87b9d6501c657de1949d5a57ddb759848016dbeb0f3667b"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/rulepoolandlat-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/ruletimeofday-p01",
+   "kind": "stock",
+   "plan_file": "RuleTimeofDay.p01",
+   "stem": "RuleTimeofDay",
+   "plan": "01",
+   "native_location": "stock-702/ruletimeofday-p01",
+   "native_outputs": {
+    "RuleTimeofDay.b01": "b3f17566149afa52693b9bd8043ce6f7c57de1d6932d7907b70ff9a3d214c5a0",
+    "RuleTimeofDay.p01.tmp.hdf": "b00e96405b86dbfad4e7d1d1d9e28a756691fe48223a44005fcaf751c39a2249",
+    "RuleTimeofDay.x01": "ae7273d3a985e0375602c2c7728115665477a2dac5dd3ea5bfd82f1b4a160c26"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/ruletimeofday-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldedmbrk-p01",
+   "kind": "stock",
+   "plan_file": "BaldEDmbrk.p01",
+   "stem": "BaldEDmbrk",
+   "plan": "01",
+   "native_location": "stock-702/baldedmbrk-p01",
+   "native_outputs": {
+    "BaldEDmbrk.b01": "c4a656174435cda2dfcca14c9846759ff60aee1904c403bc4b69ecc3bc77071e",
+    "BaldEDmbrk.p01.tmp.hdf": "dac4caff410dbc664fd9bc4ebc2359cab374a28bd3276d8e800be96a9c5e569f",
+    "BaldEDmbrk.x02": "bfc672c7c9b3b8edcd0392bc74848a8244dc61d64441f75c754f3233b4de3901"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldedmbrk-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/l40-levee-outflow-h-p06",
+   "kind": "stock",
+   "plan_file": "L40_Levee_Outflow_H.p06",
+   "stem": "L40_Levee_Outflow_H",
+   "plan": "06",
+   "native_location": "stock-702/l40-levee-outflow-h-p06",
+   "native_outputs": {
+    "L40_Levee_Outflow_H.b06": "8eb11353b71510517072b12f9f83ba4033a90aa87b9cab2fc7d77e5210903d2f",
+    "L40_Levee_Outflow_H.p06.tmp.hdf": "be912865f6c854490b873113fc289507af36c76845e3dc043cf3e4d9b9cc5c09",
+    "L40_Levee_Outflow_H.x02": "67bb1980c7e195cb6b179b0eadab49240d8c4da9a92206982db35c962f32ca59"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/l40-levee-outflow-h-p06",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/leveebreacherosion-p01",
+   "kind": "stock",
+   "plan_file": "LeveeBreachErosion.p01",
+   "stem": "LeveeBreachErosion",
+   "plan": "01",
+   "native_location": "stock-702/leveebreacherosion-p01",
+   "native_outputs": {
+    "LeveeBreachErosion.b01": "eff9d6500cc21ae07b86642d0263fe8a16cd6e838a5ad5e1168efd0516a81697",
+    "LeveeBreachErosion.p01.tmp.hdf": "2db8f1f9975c8564ad17fa70a8ec94994e2abe6d347eea29319e3d88488750b0",
+    "LeveeBreachErosion.x01": "a792d54f4885d550fe873b9f03af72415c04ffc5e1b5c888bfcdd08c560ec58d"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/leveebreacherosion-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/beaver-ls-saconn-p01",
+   "kind": "stock",
+   "plan_file": "Beaver_LS_SAConn.p01",
+   "stem": "Beaver_LS_SAConn",
+   "plan": "01",
+   "native_location": "stock-702/beaver-ls-saconn-p01",
+   "native_outputs": {
+    "Beaver_LS_SAConn.b01": "1621d825acd99b7e14d1214e60c67e7a8e8c9f5675f500a32920d7f48fcec7fe",
+    "Beaver_LS_SAConn.p01.tmp.hdf": "659a56a5b851240392d0ea21020f3ece9c7c93abb8c0efd07cadc00913d65a32",
+    "Beaver_LS_SAConn.x01": "b13637ae9a1ce3c4ffdd39136ccef548f956e14083b4a33144f0fab34cb769a6"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/beaver-ls-saconn-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/ungaged-area-p02",
+   "kind": "stock",
+   "plan_file": "Ungaged_area.p02",
+   "stem": "Ungaged_area",
+   "plan": "02",
+   "native_location": "stock-702/ungaged-area-p02",
+   "native_outputs": {
+    "Ungaged_area.b02": "5943902744bb7bde6cc25d0d89651cf79308be230b99b4f15712456d74923eb2",
+    "Ungaged_area.p02.tmp.hdf": "4b50f8bcb4df7c942539b3ee093c5b5a204a277a804a5b5f38afdbd2cffe1ad7",
+    "Ungaged_area.x02": "80974796faac2d8cfb3d255cae0e67d96abbfd26647f1b901185cc9bc717ef12"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/ungaged-area-p02",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/ungaged-area-p03",
+   "kind": "stock",
+   "plan_file": "Ungaged_area.p03",
+   "stem": "Ungaged_area",
+   "plan": "03",
+   "native_location": "stock-702/ungaged-area-p03",
+   "native_outputs": {
+    "Ungaged_area.b03": "b762fbd466c464c2fcab047d4d9414f604624ebeb8c1b7c38f486c3c7f5f67aa",
+    "Ungaged_area.p03.tmp.hdf": "3d7f6a6a55ff18d0f4cfa9d329ed65b7c088536240c1a30ab854133e1f3c9566",
+    "Ungaged_area.x02": "97e75e339a4a6ccf7513168d2e1ba7811d96c366b3eee1be56d4313b2df89da7"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/ungaged-area-p03",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/unsteadyencroachment-p02",
+   "kind": "stock",
+   "plan_file": "UnsteadyEncroachment.p02",
+   "stem": "UnsteadyEncroachment",
+   "plan": "02",
+   "native_location": "stock-702/unsteadyencroachment-p02",
+   "native_outputs": {
+    "UnsteadyEncroachment.b02": "47fdc91d9458116eef24c7bf33e2a9ccb2f6a282b9b778608d3d9809ab59a7bc",
+    "UnsteadyEncroachment.p02.tmp.hdf": "5d58a6794916cdf6ba52bf811d11af65d455789d0f4a8cfd877ee6cfad3e1c41",
+    "UnsteadyEncroachment.x01": "1d8dc04861f5b211eaf9dcd696ff8053186f3b8ffc5ae268577aa5b237de908d"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/unsteadyencroachment-p02",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/unsteadyencroachment-p03",
+   "kind": "stock",
+   "plan_file": "UnsteadyEncroachment.p03",
+   "stem": "UnsteadyEncroachment",
+   "plan": "03",
+   "native_location": "stock-702/unsteadyencroachment-p03",
+   "native_outputs": {
+    "UnsteadyEncroachment.b03": "bc2b8e1c06e00c2a45fdaa1e792bbf915e42281a0f8b37ae8be6003f08ce2c6c",
+    "UnsteadyEncroachment.p03.tmp.hdf": "3f34bf227de77b1df965393214cd9acf9e5c838ed6c359153dba5fb5fcbe4436",
+    "UnsteadyEncroachment.x01": "d8bf8f93be6e1d18ec493ce4daa3ecb80dc9b8d939dadff6d98d3a7192a82ada"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/unsteadyencroachment-p03",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/chippewa-2d-p02",
+   "kind": "stock",
+   "plan_file": "Chippewa_2D.p02",
+   "stem": "Chippewa_2D",
+   "plan": "02",
+   "native_location": "stock-702/chippewa-2d-p02",
+   "native_outputs": {
+    "Chippewa_2D.b02": "e9f867aa453cbf4af7c3aa659ae185706cfcf3ad03a2a595e97a69e845a78315",
+    "Chippewa_2D.p02.tmp.hdf": "5063da3f34c9fc1effa6fc4b6c05eabb37f3ba0dd6aaa89a00586af9affefe16",
+    "Chippewa_2D.x01": "cf258720f48e6d91248b306b90f88862b97a937e3e72a80b535ebf0daecff2d4"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent-under-allowlist",
+   "allow": [
+    [
+     "/Geometry/2D Flow Areas/Perimeter 1",
+     "Data Date"
+    ],
+    [
+     "/Geometry/2D Flow Areas/Perimeter 1",
+     "Property Tables Last Computed"
+    ]
+   ],
+   "input_location": "stock-702-inputs/chippewa-2d-p02",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/weise-p01",
+   "kind": "stock",
+   "plan_file": "Weise.p01",
+   "stem": "Weise",
+   "plan": "01",
+   "native_location": "stock-702/weise-p01",
+   "native_outputs": {
+    "Weise.b01": "f3d9856b0b7ca36d5fc38f6d5015cc84a9ca7ddefc8a97b5484d36f75933f484",
+    "Weise.p01.tmp.hdf": "98bf93211061bd1d2d45db0e6f13de31627ad159d12a4693208a5794a43a5b7e",
+    "Weise.x08": "d00efadd22b4c72015c4cbc62cbdabfdf29b722f04e22e4769acc3f35bbbe8a5"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/weise-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p01",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p01",
+   "stem": "BaldEagleDamBrk",
+   "plan": "01",
+   "native_location": "stock-702/baldeagledambrk-p01",
+   "native_outputs": {
+    "BaldEagleDamBrk.b01": "4032a8525b261a0e71bf7ae6bc481ea0f6073a80f648aaf3af32f70b3d05d744",
+    "BaldEagleDamBrk.p01.tmp.hdf": "9f8c51d1c14a0e045f31b88704e2e08e299d75017698a0481c98d7cca32a1519",
+    "BaldEagleDamBrk.x01": "663fc1ae90d859448c8f7c691b24042945ae113895756d60dd1d4f4a23403eae"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p02-baldeaglecrkmulti2d",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p02",
+   "stem": "BaldEagleDamBrk",
+   "plan": "02",
+   "native_location": "stock-702/baldeagledambrk-p02-baldeaglecrkmulti2d",
+   "native_outputs": {
+    "BaldEagleDamBrk.b02": "6acac8d79b3001d90b99d1f9aba7604279aeacea01852448fa702dd8af73b101",
+    "BaldEagleDamBrk.p02.tmp.hdf": "b30120040963d89cff09017f55917903a756c2a01267e102cd0f968fb8715368",
+    "BaldEagleDamBrk.x01": "73808f7bb7c08d541e1976010961efceb35247a4b55d4c68fa3055774b3b315f"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p02-baldeaglecrkmulti2d",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p03-baldeaglecrkmulti2d",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p03",
+   "stem": "BaldEagleDamBrk",
+   "plan": "03",
+   "native_location": "stock-702/baldeagledambrk-p03-baldeaglecrkmulti2d",
+   "native_outputs": {
+    "BaldEagleDamBrk.b03": "0bf61cbd2cc33ee28834076aa5f55eac5aaf9fcbeff9d483037011a72a2594c7",
+    "BaldEagleDamBrk.p03.tmp.hdf": "f937bf615b15c90fbd8e3bdad6316e0413cdee17b1c5f7f9b0e7660887026e8b",
+    "BaldEagleDamBrk.x09": "3c91af0f13ff8c3093900f79cf8064ad23b5363892ee9961129a675bcde7f342"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "refused",
+   "input_location": "stock-702-inputs/baldeagledambrk-p03-baldeaglecrkmulti2d",
+   "exclude_from_input": [],
+   "expected_refusal_key": "input.fingerprint",
+   "note": "The 8-core route admits only the one-core-refreshed geometry cache; the archived 8-core inputs are refused. Qualified through the one-core row."
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p04-baldeaglecrkmulti2d",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p04",
+   "stem": "BaldEagleDamBrk",
+   "plan": "04",
+   "native_location": "stock-702/baldeagledambrk-p04-baldeaglecrkmulti2d",
+   "native_outputs": {
+    "BaldEagleDamBrk.b04": "21cad2a9133206da6cde4b609441482cde06549ee9deb4894c4f7502718a8995",
+    "BaldEagleDamBrk.p04.tmp.hdf": "ce7f1463b4a051769ab691ab5abf19c32d5172861c0182bc29458e61465ba643",
+    "BaldEagleDamBrk.x13": "9eb1a2b6a4cef6fd7a1d9d29f31f6b2ebf3c505709f4d29652b52bb9e40eb4d5"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p04-baldeaglecrkmulti2d",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p05-baldeaglecrkmulti2d",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p05",
+   "stem": "BaldEagleDamBrk",
+   "plan": "05",
+   "native_location": "stock-702/baldeagledambrk-p05-baldeaglecrkmulti2d",
+   "native_outputs": {
+    "BaldEagleDamBrk.b05": "90ac1bf70ead002b5685efa52122f153035c1181fb38af6da8cfabedbd229621",
+    "BaldEagleDamBrk.p05.tmp.hdf": "b7911f1460b2e79988f6c7774dcbbd98b141e73331d9e38933d496724c45401b",
+    "BaldEagleDamBrk.x03": "e6b1810a779822241f8015ca0872e18de9e0e2a72a475d237d6e339332b4f724"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p05-baldeaglecrkmulti2d",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p06-baldeaglecrkmulti2d",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p06",
+   "stem": "BaldEagleDamBrk",
+   "plan": "06",
+   "native_location": "stock-702/baldeagledambrk-p06-baldeaglecrkmulti2d",
+   "native_outputs": {
+    "BaldEagleDamBrk.b06": "63da919d576ad435f1966760a11e3f4178e38f25075467e06179a19d8058cd91",
+    "BaldEagleDamBrk.p06.tmp.hdf": "c1ec5d35c647b83b71d8f67070b8f5f2680bedca2e3e5b3114d8cc1c67dacf6a",
+    "BaldEagleDamBrk.x09": "eef12b0d391cc9ae4c3ad5b976e496a89f0eff454df346306a0b5a5b131cfe63"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "refused",
+   "input_location": "stock-702-inputs/baldeagledambrk-p06-baldeaglecrkmulti2d",
+   "exclude_from_input": [],
+   "expected_refusal_key": "input.fingerprint",
+   "note": "The 8-core route admits only the one-core-refreshed geometry cache; the archived 8-core inputs are refused. Qualified through the one-core row."
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p13",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p13",
+   "stem": "BaldEagleDamBrk",
+   "plan": "13",
+   "native_location": "stock-702/baldeagledambrk-p13",
+   "native_outputs": {
+    "BaldEagleDamBrk.b13": "9c40cb8193d53574ccecbeba54113eb3521140e9ddd40a23128b3dac26245f2c",
+    "BaldEagleDamBrk.p13.tmp.hdf": "eb84e4dc146207f5aba7447e235d05faa930e6f307fbbe44f1c78cc4793997c4",
+    "BaldEagleDamBrk.x06": "7d5489cac0e9390f95c1fa28c2e41c4ebc6258c845ab16383456567b8f49c05a"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p13",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p15",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p15",
+   "stem": "BaldEagleDamBrk",
+   "plan": "15",
+   "native_location": "stock-702/baldeagledambrk-p15",
+   "native_outputs": {
+    "BaldEagleDamBrk.b15": "a45a92139c78ed758cde4056c57c819f39992dfc8f27735cc369170c052cdf69",
+    "BaldEagleDamBrk.p15.tmp.hdf": "d7caac4f1416382c9e63060f686b49d993c4e4e95120ea8aa177f7c1bc7675cc",
+    "BaldEagleDamBrk.x08": "f7777b14aa1789b83b7aa0e18842285523f493f5d6184d1b956a868bf8b46454"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p15",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p17",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p17",
+   "stem": "BaldEagleDamBrk",
+   "plan": "17",
+   "native_location": "stock-702/baldeagledambrk-p17",
+   "native_outputs": {
+    "BaldEagleDamBrk.b17": "ef2559ac58903e05cb7fb2b3bd9a89ae75f1150eef3a3898bc4cd1aa5eab497d",
+    "BaldEagleDamBrk.p17.tmp.hdf": "118183cb17d71e9b37a4795251945335bc4c2aae48d1ae8bc4b27c6c5c0bf950",
+    "BaldEagleDamBrk.x10": "d3743030e93c735b65ace8fbbb87ce8ecccff84738efd3e87390dafbffd20601"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p17",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p18",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p18",
+   "stem": "BaldEagleDamBrk",
+   "plan": "18",
+   "native_location": "stock-702/baldeagledambrk-p18",
+   "native_outputs": {
+    "BaldEagleDamBrk.b18": "c6171742976d8649054f3f03417a75a5c08ddc7e7c4d1e94605e77606fce5816",
+    "BaldEagleDamBrk.p18.tmp.hdf": "667fd6af4a2f7e5f8c0e4db1b0c4b270b0a7059a01f27255544374c1c87691bf",
+    "BaldEagleDamBrk.x11": "433b50d13b6aa6f3374714214d7179b117c30dfdd408d446f727b9fa48c03a50"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p18",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/baldeagledambrk-p19",
+   "kind": "stock",
+   "plan_file": "BaldEagleDamBrk.p19",
+   "stem": "BaldEagleDamBrk",
+   "plan": "19",
+   "native_location": "stock-702/baldeagledambrk-p19",
+   "native_outputs": {
+    "BaldEagleDamBrk.b19": "1daedd4cde0185b34642765c17b490a9c70fb05f34489d0d2eb766b4b1f2bb77",
+    "BaldEagleDamBrk.p19.tmp.hdf": "d1ca45379fe539a317fe655b74a9174e35bb427385328597c848ce48981bc31d",
+    "BaldEagleDamBrk.x12": "e65e774735d9226d3c7b6d500f07b985293264df3e2a75af2d820e36888fd2df"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/baldeagledambrk-p19",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/muncie-p01",
+   "kind": "stock",
+   "plan_file": "Muncie.p01",
+   "stem": "Muncie",
+   "plan": "01",
+   "native_location": "stock-702/muncie-p01",
+   "native_outputs": {
+    "Muncie.b01": "eaceb8a60612551be31f1b2514e8a94ca406d5e2beb77df37b2f62475a0f20db",
+    "Muncie.p01.tmp.hdf": "3677c7765f085485068baab547c4cb539e3912cffa209dba535c8cb8dd0d1684",
+    "Muncie.x01": "a7336171f4a47e0b84864478e28a713365b3042b8fa55c364f40bbaf5633df38"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/muncie-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/muncie-p03",
+   "kind": "stock",
+   "plan_file": "Muncie.p03",
+   "stem": "Muncie",
+   "plan": "03",
+   "native_location": "stock-702/muncie-p03",
+   "native_outputs": {
+    "Muncie.b03": "7c2bccd360ab5865d6d063b7f0c0b1a0a1c7f4280e82b352cbad8f8a6f3859f5",
+    "Muncie.p03.tmp.hdf": "4714cbe65a717314ed11628d33b2ca3da330e259af0bd2a21204daf63ea54580",
+    "Muncie.x02": "959a15009b2d2fab8c1f9c25c39cbdec7c9a9e960fc33b979049a55463502d3f"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/muncie-p03",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/muncie-p04",
+   "kind": "stock",
+   "plan_file": "Muncie.p04",
+   "stem": "Muncie",
+   "plan": "04",
+   "native_location": "stock-702/muncie-p04",
+   "native_outputs": {
+    "Muncie.b04": "e7b7d64d27f0c38a0012307cc0621d863a465bedb9dc621ceda3e878570f84bc",
+    "Muncie.p04.tmp.hdf": "9a37b101b96879627df66b4be7e220898e2ee4caeadf1b4ca8c2b5d33811b3e5",
+    "Muncie.x04": "e041e068d9e81c6c9ea341fb1729d21bb9dc63c8ce5ecc14813781fb57971e2c"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/muncie-p04",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/diamond-p01",
+   "kind": "stock",
+   "plan_file": "Diamond.p01",
+   "stem": "Diamond",
+   "plan": "01",
+   "native_location": "stock-702/diamond-p01",
+   "native_outputs": {
+    "Diamond.b01": "8b85997bd2918bb78b187729751fbf3f94a66ec027cd570377ef27a3ea5707e2",
+    "Diamond.p01.tmp.hdf": "365903a33eb9caeec5becf748f080da539953ab77651061cb2122ba39d15aaf4",
+    "Diamond.x01": "1efc4d61cafe95580eeec148cb0370e77987c0f7bae3d12de41d18c99b1ba35b"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/diamond-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/inlinestructuree-p01",
+   "kind": "stock",
+   "plan_file": "InlineStructureE.p01",
+   "stem": "InlineStructureE",
+   "plan": "01",
+   "native_location": "stock-702/inlinestructuree-p01",
+   "native_outputs": {
+    "InlineStructureE.b01": "512445b5a8e356df52251a2b064ab7f4c05382bb45c9960550c530de87ac0eef",
+    "InlineStructureE.p01.tmp.hdf": "d836e9b6171381d9ca48f4e3b1daa4f5a266cf1612d059469e4627592b9f6cf3",
+    "InlineStructureE.x01": "9a09354808dac595d1fd11a6a219109dbf1884c21ca9b43b7160e92646a2db3a"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/inlinestructuree-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/modpulsroutingtes-p03",
+   "kind": "stock",
+   "plan_file": "ModPulsRoutingTes.p03",
+   "stem": "ModPulsRoutingTes",
+   "plan": "03",
+   "native_location": "stock-702/modpulsroutingtes-p03",
+   "native_outputs": {
+    "ModPulsRoutingTes.b03": "58792a284980ce58ff91d91a33de84391d745230c462490023955957034b8afb",
+    "ModPulsRoutingTes.p03.tmp.hdf": "e782c19bbb5e87957aff580938bf1dc7b2691eb2e73b722cccb1938889dd3935",
+    "ModPulsRoutingTes.x02": "593681ef4262bbab56dc3e1c04888760210c821539a0d118a6ead41a4d27331e"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/modpulsroutingtes-p03",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/modpulsroutingtes-p06",
+   "kind": "stock",
+   "plan_file": "ModPulsRoutingTes.p06",
+   "stem": "ModPulsRoutingTes",
+   "plan": "06",
+   "native_location": "stock-702/modpulsroutingtes-p06",
+   "native_outputs": {
+    "ModPulsRoutingTes.b06": "9eb6c370dffea10348e5f8477a2728214cd1e02bc5beea37676c4726a5637e6c",
+    "ModPulsRoutingTes.p06.tmp.hdf": "761479ab865cf7722a4c9d8bb16da6731c594c7488a8f3e8fdd52b6404f31774",
+    "ModPulsRoutingTes.x03": "cb5143079a8393f211a83ce7ecb59b535e3f16e08af2799905da18ed4be5fb4a"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/modpulsroutingtes-p06",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/hagerlatweir-p06",
+   "kind": "stock",
+   "plan_file": "HagerLatWeir.p06",
+   "stem": "HagerLatWeir",
+   "plan": "06",
+   "native_location": "stock-702/hagerlatweir-p06",
+   "native_outputs": {
+    "HagerLatWeir.b06": "4528838a5a234654ec2757d3513f2c5fb226eb603cac5309d442975ca63e0a77",
+    "HagerLatWeir.p06.tmp.hdf": "14cb5bef5d01f9e78aef2f7d8f04bfb995437531c2c27bac955e742e6a5b50ec",
+    "HagerLatWeir.x02": "e731a1fe53bae2afa2b2d629908af451e98e72768cb37d5c8fdcd178c6487b7f"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/hagerlatweir-p06",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/hagerlatweir-p07",
+   "kind": "stock",
+   "plan_file": "HagerLatWeir.p07",
+   "stem": "HagerLatWeir",
+   "plan": "07",
+   "native_location": "stock-702/hagerlatweir-p07",
+   "native_outputs": {
+    "HagerLatWeir.b07": "ad44fb73a8adb3512b9d07eedc5ef31b4ca193b90acb054f19ee3388315df46b",
+    "HagerLatWeir.p07.tmp.hdf": "d108cbb9f9daf2a3b0aee54e46f721480bdfd1cc57b2596bfce7da97789991f9",
+    "HagerLatWeir.x04": "5568b12ba4540aa561815fb5b3cc0d26719f1185a0ec617784c295968c801faf"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/hagerlatweir-p07",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/hagerlatweir-p08",
+   "kind": "stock",
+   "plan_file": "HagerLatWeir.p08",
+   "stem": "HagerLatWeir",
+   "plan": "08",
+   "native_location": "stock-702/hagerlatweir-p08",
+   "native_outputs": {
+    "HagerLatWeir.b08": "a2bd0e47273ce127f136bf8c406c7723e3f749c6ff60758942269f36690fc462",
+    "HagerLatWeir.p08.tmp.hdf": "21b5bee7216241297dd84f26f0f94dc5ec913cb93e2ba0093abe0404232d1be2",
+    "HagerLatWeir.x05": "2b2a26f2b894fa36fadf21674619cfd439ab3f6f1cfad452a4fbc49fdb0d9508"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/hagerlatweir-p08",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/overflow-p01",
+   "kind": "stock",
+   "plan_file": "Overflow.p01",
+   "stem": "Overflow",
+   "plan": "01",
+   "native_location": "stock-702/overflow-p01",
+   "native_outputs": {
+    "Overflow.b01": "b54441f01d268951de26f6d9e788cc19d731aafdad574fb189907b27acd84f21",
+    "Overflow.p01.tmp.hdf": "09641f382b100ac955a0cd5fe261d393fd5ef4eaceb159bb4b649effeed6ef6a",
+    "Overflow.x01": "4e16bb796d0323b414ea9efed0258aa1ad6d0a8690b7bc4c8da581e138b2f25b"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/overflow-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/overflow-p02",
+   "kind": "stock",
+   "plan_file": "Overflow.p02",
+   "stem": "Overflow",
+   "plan": "02",
+   "native_location": "stock-702/overflow-p02",
+   "native_outputs": {
+    "Overflow.b02": "18007b6f1afd4dddd6fe7f77e26ccc0982144afcff7f8b1fd9c2e7a86b91a374",
+    "Overflow.p02.tmp.hdf": "b5da54b2877d98171cbe77d16075b9a4f37bcfb0f351793535b3a3821965d5a6",
+    "Overflow.x02": "8bf4253763dd4465249c717d2b29d9b30c04de72cd8d0ffe81f2a8cd0d663f66"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/overflow-p02",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/overflow-p03",
+   "kind": "stock",
+   "plan_file": "Overflow.p03",
+   "stem": "Overflow",
+   "plan": "03",
+   "native_location": "stock-702/overflow-p03",
+   "native_outputs": {
+    "Overflow.b03": "5e4c0ff78c6098f6cf340aa67e0c010470ac862f20159d89d7c017859b97dd2f",
+    "Overflow.p03.tmp.hdf": "aaa994972889306e51ab4ffd4bd257be62b34a73f0075b96a37d1cee70684251",
+    "Overflow.x01": "e4508c7a139b927b42f38cf276a8aebf9ee0966fd0be739d2f11eb2bb4179c49"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/overflow-p03",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/overflow-p04",
+   "kind": "stock",
+   "plan_file": "Overflow.p04",
+   "stem": "Overflow",
+   "plan": "04",
+   "native_location": "stock-702/overflow-p04",
+   "native_outputs": {
+    "Overflow.b04": "cbfc41e6c7d2e05158b6546527f6ae0271f7c113f696904053adeba44448feb9",
+    "Overflow.p04.tmp.hdf": "bc09dafa370c0fc9721d39dca8e4a351f57ef8690a45c0cee048144757ccfbf8",
+    "Overflow.x01": "755055ca4ce4ae68e419d408346c1d8e508b790041e1a6080bca871515706181"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/overflow-p04",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/overflow-p05",
+   "kind": "stock",
+   "plan_file": "Overflow.p05",
+   "stem": "Overflow",
+   "plan": "05",
+   "native_location": "stock-702/overflow-p05",
+   "native_outputs": {
+    "Overflow.b05": "f7d955bce4571dab4355527d9f03e8e2dcfb880d5841ee3902e69ca43eac5c54",
+    "Overflow.p05.tmp.hdf": "a3d6193855dadd368888aea7ab7ce1f39026eb4697bed7c7b7e1e0b1065cc544",
+    "Overflow.x03": "7ee8562675e127d06d402a3dc597858615e48d6c8b73e933dba0073b4db7f935"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/overflow-p05",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/overflow-p06",
+   "kind": "stock",
+   "plan_file": "Overflow.p06",
+   "stem": "Overflow",
+   "plan": "06",
+   "native_location": "stock-702/overflow-p06",
+   "native_outputs": {
+    "Overflow.b06": "fdddd5366ac8730bbc1e57a4e65ce3b9baee9a50a93be667f55dfcae8c4f31d9",
+    "Overflow.p06.tmp.hdf": "2df3463259c0d86ed930301b03895ff2c78f98f93141f4d6932bd97caf0b063c",
+    "Overflow.x04": "cf3b8ba1ebd07cf7c6a2c647e9a2fc53bf8392ac66158c51aeb66e83483422f4"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/overflow-p06",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/overflow-p07",
+   "kind": "stock",
+   "plan_file": "Overflow.p07",
+   "stem": "Overflow",
+   "plan": "07",
+   "native_location": "stock-702/overflow-p07",
+   "native_outputs": {
+    "Overflow.b07": "f0d889c2aba1417e780225f042c5b7d254822481ceb267e1a7c5ed8f9179678c",
+    "Overflow.p07.tmp.hdf": "fad476011d2016bca506e0b981009325ffe95d1d9b9c11efc5aeef6cd991af0d",
+    "Overflow.x05": "64c19e7b7c076a29b4a5e236718c5f6fa7f28eed4ce7c77eec4d0722b28c9daa"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/overflow-p07",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/beaversaleak-p01",
+   "kind": "stock",
+   "plan_file": "BeaverSALeak.p01",
+   "stem": "BeaverSALeak",
+   "plan": "01",
+   "native_location": "stock-702/beaversaleak-p01",
+   "native_outputs": {
+    "BeaverSALeak.b01": "1ded85ded746938dda5ba91fbf07c477ee35cc79359f4391f29d2f86cadf74f7",
+    "BeaverSALeak.p01.tmp.hdf": "defcb312e28fb30a12944fd0f4cd0e044c2e7809f2d63033c58056111f2a0861",
+    "BeaverSALeak.x01": "ca3c8a7089eef7cf9249c013c71af99076a02c06420dbceb3160f5962393abaf"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/beaversaleak-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/groundwaterinterac-p01",
+   "kind": "stock",
+   "plan_file": "GroundwaterInterac.p01",
+   "stem": "GroundwaterInterac",
+   "plan": "01",
+   "native_location": "stock-702/groundwaterinterac-p01",
+   "native_outputs": {
+    "GroundwaterInterac.b01": "f781b27bc4de7c4c6b63b15009ec26d7610a58e945e6f583ce00fbbd7dce2e64",
+    "GroundwaterInterac.p01.tmp.hdf": "e86eccdef258bbdd57d2c5d0876eb4138f91cb1c58f3f0de103a366fbb98fb09",
+    "GroundwaterInterac.x01": "7d17ef78469c52f00d0af4f1421614e4446dd162e5e7f160fcabce7f8a4c43e5"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/groundwaterinterac-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/groundwaterinterac-p02",
+   "kind": "stock",
+   "plan_file": "GroundwaterInterac.p02",
+   "stem": "GroundwaterInterac",
+   "plan": "02",
+   "native_location": "stock-702/groundwaterinterac-p02",
+   "native_outputs": {
+    "GroundwaterInterac.b02": "54739c40a93fa355a729c8875448419e87592cd4cf08a595ba322a5fee49e8e7",
+    "GroundwaterInterac.p02.tmp.hdf": "890f6a9846de48a61c1e4221d1db0f58fbf80930cc7d142f821645e3a7636217",
+    "GroundwaterInterac.x02": "7c1ea4e0bbc191977171c7f2e2b50eedb082562db9830ccbe26c11c2b82db34e"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/groundwaterinterac-p02",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/orleansex-p02",
+   "kind": "stock",
+   "plan_file": "OrleansEx.p02",
+   "stem": "OrleansEx",
+   "plan": "02",
+   "native_location": "stock-702/orleansex-p02",
+   "native_outputs": {
+    "OrleansEx.b02": "4dcbb06fb7e18cdae466a17ab12173927e76910ceeffd1c6ca74a30e840d127e",
+    "OrleansEx.p02.tmp.hdf": "d2fd4da967b6c42ce5f031eb522676f08dd2e3fd150903e73a46036c5f609efa",
+    "OrleansEx.x04": "47f05b6adc1ac76dbfc80268cfe3ab65b2d8e27ee1c222bf5b3908e8cea0c484"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/orleansex-p02",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/manning-sncalibra-p01",
+   "kind": "stock",
+   "plan_file": "Manning'snCalibra.p01",
+   "stem": "Manning'snCalibra",
+   "plan": "01",
+   "native_location": "stock-702/manning-sncalibra-p01",
+   "native_outputs": {
+    "Manning'snCalibra.b01": "f51097e6b7c7ba686a994963e21d599ba52e32d2e819f958a79d8df3a2cb4dc1",
+    "Manning'snCalibra.p01.tmp.hdf": "fe15852b698e50fd35010ed49e93d1190407e2248b61b28e7e8df28357963817",
+    "Manning'snCalibra.x01": "1b965665d30ae41427d88b65536e4bc7888166ba95bb660dedfbd477ad67ddbe"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/manning-sncalibra-p01",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/manning-sncalibra-p02",
+   "kind": "stock",
+   "plan_file": "Manning'snCalibra.p02",
+   "stem": "Manning'snCalibra",
+   "plan": "02",
+   "native_location": "stock-702/manning-sncalibra-p02",
+   "native_outputs": {
+    "Manning'snCalibra.b02": "eebf4de5e660f6cb4c58966c77e54b44252661d320ba13ef97f114862f1d09bf",
+    "Manning'snCalibra.p02.tmp.hdf": "78cae2ce3802c7511bfba29e29e7dbe5d581428d15df3ecb63519aab174d93c0",
+    "Manning'snCalibra.x01": "15a79ef87f920f2ff1ffdecdb758db4b56fa270552e12c5f78e2c4e499b6828b"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/manning-sncalibra-p02",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/manning-sncalibra-p03",
+   "kind": "stock",
+   "plan_file": "Manning'snCalibra.p03",
+   "stem": "Manning'snCalibra",
+   "plan": "03",
+   "native_location": "stock-702/manning-sncalibra-p03",
+   "native_outputs": {
+    "Manning'snCalibra.b03": "0a49cbef59627701810caa7ce3563b2ac996b37e8540d0b033525a38a7f8658e",
+    "Manning'snCalibra.p03.tmp.hdf": "e60e607bdcd40bfbb9d6b10750c35b6b89ee32abb2c895a81858001a3859f7e5",
+    "Manning'snCalibra.x01": "489e98f090af9a7d7eb47b39091310e640b2191feadeb0e269b8fa0d746428a4"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/manning-sncalibra-p03",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/manning-sncalibra-p04",
+   "kind": "stock",
+   "plan_file": "Manning'snCalibra.p04",
+   "stem": "Manning'snCalibra",
+   "plan": "04",
+   "native_location": "stock-702/manning-sncalibra-p04",
+   "native_outputs": {
+    "Manning'snCalibra.b04": "58fa9f75a2f3a8adf8ce51ef80c099fb3076e9ffbb3bb24f72a515142c24738b",
+    "Manning'snCalibra.p04.tmp.hdf": "cc155b589e8c7d8cd2f45013e477981015c2dbfe02a85b6ea86b3881685a54ba",
+    "Manning'snCalibra.x01": "9067063f41cfefea05c1a2acd60a274b6f096ad1a5bffa1300515a5fc66e5434"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/manning-sncalibra-p04",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/manning-sncalibra-p05",
+   "kind": "stock",
+   "plan_file": "Manning'snCalibra.p05",
+   "stem": "Manning'snCalibra",
+   "plan": "05",
+   "native_location": "stock-702/manning-sncalibra-p05",
+   "native_outputs": {
+    "Manning'snCalibra.b05": "6f8f49ebe81b5b006d8e9e140cb1d649f555ec92c105a792ccbe62f47df0baae",
+    "Manning'snCalibra.p05.tmp.hdf": "825a2b5fe0ec065407659279ea454206667365e5ed9f4f17274e4a5a563de386",
+    "Manning'snCalibra.x01": "1c8285a4925148cafc78c309148e43d18f881ee276b30d5abdb566eaa538a8f1"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "stock-702-inputs/manning-sncalibra-p05",
+   "exclude_from_input": []
+  },
+  {
+   "id": "stock-702/davisstormsystem-p02",
+   "kind": "stock",
+   "plan_file": "DavisStormSystem.p02",
+   "stem": "DavisStormSystem",
+   "plan": "02",
+   "native_location": "stock-702/davisstormsystem-p02",
+   "native_outputs": {
+    "DavisStormSystem.b02": "4fbd68b62dd7645ebeb709d61961bb80e722b92b24538abd6d49afd56f7403bf",
+    "DavisStormSystem.p02.tmp.hdf": "b7e5cdb507700e46ca3416538e7666c338419b995ca4878bf7279dd6eb934eef",
+    "DavisStormSystem.x02": "562b2f60944cba394c68664754848d37c51a33f26134b4c591005668107fe75a"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent-under-allowlist",
+   "note": "Equivalent except eight listed time stamps, for the stock-distributed geometry cache (g02.hdf 3f33130c...); the eight exceptions apply to this row and to that file only. A cache carrying the native's own stamps (8b7aa2c2...) compares bitwise.",
+   "input_location": "stock-702-inputs/davisstormsystem-p02",
+   "exclude_from_input": [],
+   "allow": [
+    [
+     "/Geometry/2D Flow Areas/DS Channel",
+     "Data Date"
+    ],
+    [
+     "/Geometry/2D Flow Areas/DS Channel",
+     "Property Tables Last Computed"
+    ],
+    [
+     "/Geometry/2D Flow Areas/DS Channel",
+     "Terrain File Date"
+    ],
+    [
+     "/Geometry/2D Flow Areas/area2",
+     "Data Date"
+    ],
+    [
+     "/Geometry/2D Flow Areas/area2",
+     "Property Tables Last Computed"
+    ],
+    [
+     "/Geometry/2D Flow Areas/area2",
+     "Terrain File Date"
+    ],
+    [
+     "/Geometry/Pipe Networks/Davis",
+     "Data Date"
+    ],
+    [
+     "/Geometry/Pipe Networks/Davis",
+     "Property Tables Last Computed"
+    ]
+   ],
+   "allow_if_input_sha256": {
+    "DavisStormSystem.g02.hdf": "3f33130c132dbad603236de7f2448cfbe4c0fc8303f80fbbee025cc5e29fc65d"
+   }
+  },
+  {
+   "id": "one-core/contexp-p01",
+   "kind": "one-core-ledger",
+   "plan_file": "ContExp.p01",
+   "stem": "ContExp",
+   "plan": "01",
+   "native_location": "one-core/contexp-p01",
+   "input_location": "one-core/contexp-p01-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--cores",
+    "1",
+    "--frozen-geometry-ledger",
+    "{ledger}",
+    "--host-processors",
+    "1",
+    "--geometry-refresh",
+    "{native}/ContExp.g01.hdf"
+   ],
+   "expected": "equivalent",
+   "note": "Input folder holds the frozen geometry as primary. Native is the one-core pre-solve capture; its captured post-run geometry HDF is passed as --geometry-refresh."
+  },
+  {
+   "id": "one-core/contexp-p03",
+   "kind": "one-core-ledger",
+   "plan_file": "ContExp.p03",
+   "stem": "ContExp",
+   "plan": "03",
+   "native_location": "one-core/contexp-p03",
+   "input_location": "one-core/contexp-p03-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--cores",
+    "1",
+    "--frozen-geometry-ledger",
+    "{ledger}",
+    "--host-processors",
+    "1",
+    "--geometry-refresh",
+    "{native}/ContExp.g02.hdf"
+   ],
+   "expected": "equivalent",
+   "note": "Input folder holds the frozen geometry as primary. Native is the one-core pre-solve capture; its captured post-run geometry HDF is passed as --geometry-refresh."
+  },
+  {
+   "id": "one-core/contexp-p04",
+   "kind": "one-core-ledger",
+   "plan_file": "ContExp.p04",
+   "stem": "ContExp",
+   "plan": "04",
+   "native_location": "one-core/contexp-p04",
+   "input_location": "one-core/contexp-p04-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--cores",
+    "1",
+    "--frozen-geometry-ledger",
+    "{ledger}",
+    "--host-processors",
+    "1",
+    "--geometry-refresh",
+    "{native}/ContExp.g03.hdf"
+   ],
+   "expected": "equivalent",
+   "note": "Input folder holds the frozen geometry as primary. Native is the one-core pre-solve capture; its captured post-run geometry HDF is passed as --geometry-refresh."
+  },
+  {
+   "id": "one-core/modpulsroutingtes-p03",
+   "kind": "one-core-ledger",
+   "plan_file": "ModPulsRoutingTes.p03",
+   "stem": "ModPulsRoutingTes",
+   "plan": "03",
+   "native_location": "one-core/modpulsroutingtes-p03",
+   "input_location": "one-core/modpulsroutingtes-p03-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--cores",
+    "1",
+    "--frozen-geometry-ledger",
+    "{ledger}",
+    "--host-processors",
+    "1"
+   ],
+   "expected": "equivalent",
+   "note": "Input folder holds the frozen geometry as primary. Native is the one-core pre-solve capture."
+  },
+  {
+   "id": "one-core/modpulsroutingtes-p06",
+   "kind": "one-core-ledger",
+   "plan_file": "ModPulsRoutingTes.p06",
+   "stem": "ModPulsRoutingTes",
+   "plan": "06",
+   "native_location": "one-core/modpulsroutingtes-p06",
+   "input_location": "one-core/modpulsroutingtes-p06-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--cores",
+    "1",
+    "--frozen-geometry-ledger",
+    "{ledger}",
+    "--host-processors",
+    "1"
+   ],
+   "expected": "equivalent",
+   "note": "Input folder holds the frozen geometry as primary. Native is the one-core pre-solve capture."
+  },
+  {
+   "id": "one-core/baldeaglecrkmulti2d-p01",
+   "kind": "one-core-bald",
+   "plan_file": "BaldEagleDamBrk.p01",
+   "stem": "BaldEagleDamBrk",
+   "plan": "01",
+   "native_location": "one-core/baldeaglecrkmulti2d-p01",
+   "input_location": "one-core/baldeaglecrkmulti2d-p01-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--host-processors",
+    "1",
+    "--cores",
+    "1",
+    "--primary-geometry"
+   ],
+   "expected": "equivalent",
+   "note": "Input folder holds the captured one-core geometry HDF as the primary geometry."
+  },
+  {
+   "id": "one-core/baldeaglecrkmulti2d-p02",
+   "kind": "one-core-bald",
+   "plan_file": "BaldEagleDamBrk.p02",
+   "stem": "BaldEagleDamBrk",
+   "plan": "02",
+   "native_location": "one-core/baldeaglecrkmulti2d-p02",
+   "input_location": "one-core/baldeaglecrkmulti2d-p02-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--host-processors",
+    "1",
+    "--cores",
+    "1",
+    "--primary-geometry"
+   ],
+   "expected": "equivalent",
+   "note": "Input folder holds the captured one-core geometry HDF as the primary geometry."
+  },
+  {
+   "id": "one-core/baldeaglecrkmulti2d-p03",
+   "kind": "one-core-bald",
+   "plan_file": "BaldEagleDamBrk.p03",
+   "stem": "BaldEagleDamBrk",
+   "plan": "03",
+   "native_location": "one-core/baldeaglecrkmulti2d-p03",
+   "input_location": "one-core/baldeaglecrkmulti2d-p03-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--host-processors",
+    "1",
+    "--cores",
+    "1",
+    "--primary-geometry"
+   ],
+   "expected": "equivalent",
+   "note": "Input folder holds the captured one-core geometry HDF as the primary geometry."
+  },
+  {
+   "id": "one-core/baldeaglecrkmulti2d-p04",
+   "kind": "one-core-bald",
+   "plan_file": "BaldEagleDamBrk.p04",
+   "stem": "BaldEagleDamBrk",
+   "plan": "04",
+   "native_location": "one-core/baldeaglecrkmulti2d-p04",
+   "input_location": "one-core/baldeaglecrkmulti2d-p04-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--host-processors",
+    "1",
+    "--cores",
+    "1",
+    "--primary-geometry"
+   ],
+   "expected": "equivalent",
+   "note": "Input folder holds the captured one-core geometry HDF as the primary geometry."
+  },
+  {
+   "id": "one-core/baldeaglecrkmulti2d-p05",
+   "kind": "one-core-bald",
+   "plan_file": "BaldEagleDamBrk.p05",
+   "stem": "BaldEagleDamBrk",
+   "plan": "05",
+   "native_location": "one-core/baldeaglecrkmulti2d-p05",
+   "input_location": "one-core/baldeaglecrkmulti2d-p05-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--host-processors",
+    "1"
+   ],
+   "expected": "equivalent"
+  },
+  {
+   "id": "one-core/baldeaglecrkmulti2d-p06",
+   "kind": "one-core-bald",
+   "plan_file": "BaldEagleDamBrk.p06",
+   "stem": "BaldEagleDamBrk",
+   "plan": "06",
+   "native_location": "one-core/baldeaglecrkmulti2d-p06",
+   "input_location": "one-core/baldeaglecrkmulti2d-p06-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--host-processors",
+    "1",
+    "--cores",
+    "1",
+    "--primary-geometry"
+   ],
+   "expected": "equivalent",
+   "note": "Input folder holds the captured one-core geometry HDF as the primary geometry. Linux replay: two precipitation weight datasets differ at floating-point rounding level; pending the Windows replay."
+  },
+  {
+   "id": "one-core/baldeaglecrkmulti2d-p13",
+   "kind": "one-core-bald",
+   "plan_file": "BaldEagleDamBrk.p13",
+   "stem": "BaldEagleDamBrk",
+   "plan": "13",
+   "native_location": "one-core/baldeaglecrkmulti2d-p13",
+   "input_location": "one-core/baldeaglecrkmulti2d-p13-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--host-processors",
+    "1"
+   ],
+   "expected": "equivalent"
+  },
+  {
+   "id": "one-core/baldeaglecrkmulti2d-p15",
+   "kind": "one-core-bald",
+   "plan_file": "BaldEagleDamBrk.p15",
+   "stem": "BaldEagleDamBrk",
+   "plan": "15",
+   "native_location": "one-core/baldeaglecrkmulti2d-p15",
+   "input_location": "one-core/baldeaglecrkmulti2d-p15-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--host-processors",
+    "1"
+   ],
+   "expected": "equivalent"
+  },
+  {
+   "id": "one-core/baldeaglecrkmulti2d-p17",
+   "kind": "one-core-bald",
+   "plan_file": "BaldEagleDamBrk.p17",
+   "stem": "BaldEagleDamBrk",
+   "plan": "17",
+   "native_location": "one-core/baldeaglecrkmulti2d-p17",
+   "input_location": "one-core/baldeaglecrkmulti2d-p17-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--host-processors",
+    "1"
+   ],
+   "expected": "equivalent"
+  },
+  {
+   "id": "one-core/baldeaglecrkmulti2d-p18",
+   "kind": "one-core-bald",
+   "plan_file": "BaldEagleDamBrk.p18",
+   "stem": "BaldEagleDamBrk",
+   "plan": "18",
+   "native_location": "one-core/baldeaglecrkmulti2d-p18",
+   "input_location": "one-core/baldeaglecrkmulti2d-p18-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--host-processors",
+    "1"
+   ],
+   "expected": "equivalent"
+  },
+  {
+   "id": "one-core/baldeaglecrkmulti2d-p19",
+   "kind": "one-core-bald",
+   "plan_file": "BaldEagleDamBrk.p19",
+   "stem": "BaldEagleDamBrk",
+   "plan": "19",
+   "native_location": "one-core/baldeaglecrkmulti2d-p19",
+   "input_location": "one-core/baldeaglecrkmulti2d-p19-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--host-processors",
+    "1",
+    "--cores",
+    "1",
+    "--primary-geometry"
+   ],
+   "expected": "equivalent",
+   "note": "Input folder holds the captured one-core geometry HDF as the primary geometry."
+  },
+  {
+   "id": "ebfe/amite-wa2-p01",
+   "kind": "ebfe",
+   "plan_file": "WA2.p01",
+   "stem": "WA2",
+   "plan": "01",
+   "geometry": "01",
+   "native_location": "ebfe/amite-wa2-native",
+   "input_location": "ebfe/amite-wa2-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "native_outputs": {
+    "WA2.b01": "c32f35e88981d8f628085e9a09482d6e5cd86d08e5973421e4b3e4618f0999c0",
+    "WA2.p01.tmp.hdf": "4fdd6cd1587e646c866ce473517b63e181fa738e924731efee625ba0669e675f",
+    "WA2.x01": "8b6b680f220f7771f87ea9da7de1e445bf882105c4b848cb2280204986363b9a"
+   }
+  },
+  {
+   "id": "ebfe/amite-wa3-p01-l1",
+   "kind": "ebfe-one-core",
+   "plan_file": "Amite_WA3.p01",
+   "stem": "Amite_WA3",
+   "plan": "01",
+   "geometry": "01",
+   "native_location": "ebfe/amite-wa3-native",
+   "input_location": "ebfe/amite-wa3-inputs",
+   "exclude_from_input": [],
+   "build_args": [
+    "--cores",
+    "1",
+    "--frozen-geometry-ledger",
+    "{ledger}",
+    "--host-processors",
+    "1"
+   ],
+   "expected": "equivalent",
+   "note": "Frozen-geometry route; the ledger is the one pinned in docs/equivalence.md.",
+   "native_outputs": {
+    "Amite_WA3.b01": "b696f7ccf41bb1d5edda00c7f2e7043c0ebd127be6cef1f4cc716104c28bf2b9",
+    "Amite_WA3.p01.tmp.hdf": "d10b356bb2065450fb6fdba98d52642a1fcf9ec269f2e16e057f98b7876079a2",
+    "Amite_WA3.x01": "6ccd9ded337a7fb4a07dbfb0270673c5f4bd9599397f139eb491ae2dbcc52b37"
+   }
+  },
+  {
+   "id": "fp-chain/contexp-p01",
+   "kind": "fp-chain",
+   "plan_file": "ContExp.p01",
+   "stem": "ContExp",
+   "plan": "01",
+   "native_location": "stock-702/contexp-p01",
+   "native_outputs": {
+    "ContExp.b01": "19ecb07e5eee60063703a4bf76ef35a9210a13b6e09bc161c2d280cd6b8616de",
+    "ContExp.p01.tmp.hdf": "248fcee65ac3e95b6716b4da2e8a5a9c6be4261eb0ffccaa999ebc1cdf123c7f",
+    "ContExp.x01": "d2076f73b238bdb08435f1decf889b61b852cb449906f627548f252dcdd996f5"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "fp-chain-inputs/contexp-p01",
+   "exclude_from_input": [],
+   "input_sha256": {
+    "ContExp.g01.hdf": "dd4ee6521c33836d8cead830a4cc07a05710aa0b643fce744078242e33199bef"
+   },
+   "fast_preprocess": "v0.2.0 (87e5fec5)",
+   "note": "Geometry HDF written by fast-preprocess; bitwise apart from the three default exceptions."
+  },
+  {
+   "id": "fp-chain/contexp-p03",
+   "kind": "fp-chain",
+   "plan_file": "ContExp.p03",
+   "stem": "ContExp",
+   "plan": "03",
+   "native_location": "stock-702/contexp-p03",
+   "native_outputs": {
+    "ContExp.b03": "51c5a3ea749ff09562a7e433fb65eb741bf85b2d7fca26db4bdaeadce7a64c9d",
+    "ContExp.p03.tmp.hdf": "0001c0386bf1766f38b0c2e198d78f836b8692f276b9269ee86cd9aea174bedd",
+    "ContExp.x02": "2b6f2574fc72b924b80975bed7e2c166e25265812a7eea3f3065095ed6728b1c"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "fp-chain-inputs/contexp-p03",
+   "exclude_from_input": [],
+   "input_sha256": {
+    "ContExp.g02.hdf": "3f80c1f6c9870f71929d72ee739909367291a47bb6d4f3cc5a2345358a55e7c8"
+   },
+   "fast_preprocess": "v0.2.0 (87e5fec5)",
+   "note": "Geometry HDF written by fast-preprocess; bitwise apart from the three default exceptions."
+  },
+  {
+   "id": "fp-chain/contexp-p04",
+   "kind": "fp-chain",
+   "plan_file": "ContExp.p04",
+   "stem": "ContExp",
+   "plan": "04",
+   "native_location": "stock-702/contexp-p04",
+   "native_outputs": {
+    "ContExp.b04": "af24efa6cca3edb96d53eb3a0633849ff5070b425752f12e2c4fd9de6cd9d28a",
+    "ContExp.p04.tmp.hdf": "72b35ff58e64800951e9918255d74e0a7e818fac0244a59693f6580379df910c",
+    "ContExp.x03": "3f1e4f2e0adbbb07fde59150565192de2aa7b134369a0753c24ef2b2177e91b2"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "fp-chain-inputs/contexp-p04",
+   "exclude_from_input": [],
+   "input_sha256": {
+    "ContExp.g03.hdf": "0cc2c4f76844b9147c9d7b86444d5196d6bd19dbb6afe43d99f8d961a45e667b"
+   },
+   "fast_preprocess": "v0.2.0 (87e5fec5)",
+   "note": "Geometry HDF written by fast-preprocess; bitwise apart from the three default exceptions."
+  },
+  {
+   "id": "fp-chain/modpulsroutingtes-p03",
+   "kind": "fp-chain",
+   "plan_file": "ModPulsRoutingTes.p03",
+   "stem": "ModPulsRoutingTes",
+   "plan": "03",
+   "native_location": "stock-702/modpulsroutingtes-p03",
+   "native_outputs": {
+    "ModPulsRoutingTes.b03": "58792a284980ce58ff91d91a33de84391d745230c462490023955957034b8afb",
+    "ModPulsRoutingTes.p03.tmp.hdf": "e782c19bbb5e87957aff580938bf1dc7b2691eb2e73b722cccb1938889dd3935",
+    "ModPulsRoutingTes.x02": "593681ef4262bbab56dc3e1c04888760210c821539a0d118a6ead41a4d27331e"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "fp-chain-inputs/modpulsroutingtes-p03",
+   "exclude_from_input": [],
+   "input_sha256": {
+    "ModPulsRoutingTes.g02.hdf": "f6a5ed7d9632e1f43417374208a1d714586f83647312498aebdc4b84e87bfad4"
+   },
+   "fast_preprocess": "v0.2.0 (87e5fec5)",
+   "note": "Geometry HDF written by fast-preprocess; bitwise apart from the three default exceptions."
+  },
+  {
+   "id": "fp-chain/modpulsroutingtes-p06",
+   "kind": "fp-chain",
+   "plan_file": "ModPulsRoutingTes.p06",
+   "stem": "ModPulsRoutingTes",
+   "plan": "06",
+   "native_location": "stock-702/modpulsroutingtes-p06",
+   "native_outputs": {
+    "ModPulsRoutingTes.b06": "9eb6c370dffea10348e5f8477a2728214cd1e02bc5beea37676c4726a5637e6c",
+    "ModPulsRoutingTes.p06.tmp.hdf": "761479ab865cf7722a4c9d8bb16da6731c594c7488a8f3e8fdd52b6404f31774",
+    "ModPulsRoutingTes.x03": "cb5143079a8393f211a83ce7ecb59b535e3f16e08af2799905da18ed4be5fb4a"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "fp-chain-inputs/modpulsroutingtes-p06",
+   "exclude_from_input": [],
+   "input_sha256": {
+    "ModPulsRoutingTes.g03.hdf": "3cd6f2c8715e8b57eaef4b1d0a050efbfab0e62ff293f52a59d997767f55e675"
+   },
+   "fast_preprocess": "v0.2.0 (87e5fec5)",
+   "note": "Geometry HDF written by fast-preprocess; bitwise apart from the three default exceptions."
+  },
+  {
+   "id": "fp-chain/hagerlatweir-p07",
+   "kind": "fp-chain",
+   "plan_file": "HagerLatWeir.p07",
+   "stem": "HagerLatWeir",
+   "plan": "07",
+   "native_location": "stock-702/hagerlatweir-p07",
+   "native_outputs": {
+    "HagerLatWeir.b07": "ad44fb73a8adb3512b9d07eedc5ef31b4ca193b90acb054f19ee3388315df46b",
+    "HagerLatWeir.p07.tmp.hdf": "d108cbb9f9daf2a3b0aee54e46f721480bdfd1cc57b2596bfce7da97789991f9",
+    "HagerLatWeir.x04": "5568b12ba4540aa561815fb5b3cc0d26719f1185a0ec617784c295968c801faf"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent",
+   "input_location": "fp-chain-inputs/hagerlatweir-p07",
+   "exclude_from_input": [],
+   "input_sha256": {
+    "HagerLatWeir.g04.hdf": "c1d79c2c47995cb960a505a69121cfdf30ba89508558c625030442ac26e3b6cd"
+   },
+   "fast_preprocess": "v0.2.0 (87e5fec5)",
+   "note": "Geometry HDF written by fast-preprocess; bitwise apart from the three default exceptions."
+  },
+  {
+   "id": "fp-chain/baldeagledambrk-p18",
+   "kind": "fp-chain",
+   "plan_file": "BaldEagleDamBrk.p18",
+   "stem": "BaldEagleDamBrk",
+   "plan": "18",
+   "native_location": "stock-702/baldeagledambrk-p18",
+   "native_outputs": {
+    "BaldEagleDamBrk.b18": "c6171742976d8649054f3f03417a75a5c08ddc7e7c4d1e94605e77606fce5816",
+    "BaldEagleDamBrk.p18.tmp.hdf": "667fd6af4a2f7e5f8c0e4db1b0c4b270b0a7059a01f27255544374c1c87691bf",
+    "BaldEagleDamBrk.x11": "433b50d13b6aa6f3374714214d7179b117c30dfdd408d446f727b9fa48c03a50"
+   },
+   "build_args": [
+    "--host-processors",
+    "8"
+   ],
+   "expected": "equivalent-under-allowlist",
+   "input_location": "fp-chain-inputs/baldeagledambrk-p18",
+   "exclude_from_input": [],
+   "input_sha256": {
+    "BaldEagleDamBrk.g11.hdf": "98a6014d772631e0e288e7a353bcef65c3dfe2a2c74348010cc360e4aed0b11b"
+   },
+   "fast_preprocess": "v0.2.0 (87e5fec5)",
+   "note": "Geometry HDF written by fast-preprocess, with the 2D mesh extracted from the native geometry. Equivalent except eight per-area time stamps (four names on each of two areas), allowed only because the build report names fast-preprocess as the geometry source."
+  }
+ ]
+}

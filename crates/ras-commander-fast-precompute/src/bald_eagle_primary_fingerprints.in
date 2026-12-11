@@ -1,0 +1,11 @@
+/* HEC-RAS 7.0.2 Windows one-core geometry refreshes. */
+&[
+    ("01", "01", "fbe4f2224666e9ec88e35b0b7fa8c295e6b0d408425f7fe9f92f0e01e57bad9c"),
+    ("02", "01", "c1daf2ad01216475bd0749e8ccb8756ab94b96ad48d0545b302c5b5cdb9d8020"),
+    ("03", "09", "d260c66ecdd6133972a55da10b763a3af9733282b545825f7cc86fa69285b8af"),
+    ("04", "13", "24f2d731844b0daf0dc55f28743ff68858bca2e12551575311601ffbd5c3bec7"),
+    ("05", "03", "7ddddeb85e28cad507f7fabf3ff87ea7cc72b6d9097e8dce317f871724b46da1"),
+    ("06", "09", "cd8c5bb1f14e82c937055b59dbc9fb9398d8a414913b997bce980805c6b264af"),
+    ("18", "11", "2d3d25fd7ca5aebfe6e79ed9385afa2364d642285474838af7aecc1e9bb99395"),
+    ("19", "12", "e639281171b6e4c13e9ffb363682cea81f7d880f4fc8e33d4ddd20e09fbb289b"),
+]

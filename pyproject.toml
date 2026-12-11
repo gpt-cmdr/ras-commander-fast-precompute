@@ -1,0 +1,32 @@
+[build-system]
+requires = ["maturin>=1.15,<2"]
+build-backend = "maturin"
+
+# A binary wheel: it installs the `fast-precompute` command-line tool and the
+# `fast-precompute-hdf-writer` it invokes; there is no Python module. The version must equal
+# the Cargo workspace version (release.yml checks it). PEP 440 spelling of a release is the same as Cargo's (0.1.0); a pre-release 0.1.0-dev is 0.1.0.dev0.
+[project]
+name = "ras-commander-fast-precompute"
+version = "0.1.0"
+description = "Experimental HEC-RAS plan pre-compute in Rust (the fast-precompute command-line tool); not for regulatory use"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+requires-python = ">=3.10"
+keywords = ["hec-ras", "hydraulics", "precompute", "hdf5", "flood"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Hydrology",
+]
+
+[project.urls]
+Repository = "https://github.com/gpt-cmdr/ras-commander-fast-precompute"
+Changelog = "https://github.com/gpt-cmdr/ras-commander-fast-precompute/blob/main/CHANGELOG.md"
+
+[tool.maturin]
+bindings = "bin"
+manifest-path = "crates/ras-commander-fast-precompute-cli/Cargo.toml"

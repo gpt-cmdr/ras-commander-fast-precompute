@@ -1,0 +1,135 @@
+name: Wheel smoke test
+
+# Builds the binary wheel with maturin on both CLB self-hosted runners, installs it into a fresh
+# virtual environment and runs the installed command-line tool. The wheel steps are the ones in
+# release.yml (Windows Rustup isolation; Linux manylinux_2_28 through zig), so a release wheel
+# problem shows on the pull request instead of at the tag. It also builds the command-line archive
+# with scripts/package-cli.sh, the script release.yml runs, and uploads the wheel and the archive
+# as workflow artifacts. CLB runners only; there is no GitHub-hosted runner. Every job is gated on
+# the pull request head living in this repository (never pull_request_target); a maintainer re-runs
+# a fork's change from a branch in this repository. The repository setting "Require approval for all
+# outside collaborators" must also be on; a maintainer sets it, not CI.
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wheel-smoke-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  wheel:
+    name: wheel (${{ matrix.platform }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x86_64
+            runner: [self-hosted, Windows, X64, clb-ci-windows]
+            target: x86_64-pc-windows-msvc
+          - platform: linux-x86_64
+            runner: [self-hosted, Linux, X64, clb-ci-linux]
+            target: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      # Concurrent Windows jobs can collide in the shared Rustup download directory.
+      - name: Isolate Windows Rustup state
+        if: runner.os == 'Windows'
+        shell: bash
+        run: printf 'RUSTUP_HOME=%s\n' "$(cygpath -w "$RUNNER_TEMP/rustup")" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: ${{ matrix.target }}
+      # The self-hosted Windows image keeps CARGO_HOME at C:\rust\cargo without rustup
+      # proxies; put the selected toolchain's cargo first on PATH.
+      - name: Put the toolchain's cargo on PATH
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cargo_exe="$(rustup which cargo)"
+          cargo_exe="${cargo_exe//\\//}"
+          echo "${cargo_exe%/*}" >> "$GITHUB_PATH"
+      # Windows executables carry the link time and a random PDB signature, and dependency panic
+      # locations carry the runner's cargo path, so two builds of one source differ. These flags remove
+      # both (scripts/windows-repro-flags.py); they change no behaviour and are not used on Linux.
+      - name: Reproducible Windows build flags
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python scripts/windows-repro-flags.py >> "$GITHUB_ENV"
+      - name: Build cache
+        uses: actions/cache@v4
+        with:
+          path: target
+          key: wheel-${{ matrix.platform }}-1.99.1-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('crates/**/*.rs', 'crates/**/*.json') }}
+          restore-keys: |
+            wheel-${{ matrix.platform }}-1.99.1-${{ hashFiles('Cargo.lock') }}-
+            wheel-${{ matrix.platform }}-1.99.1-
+      - name: Command-line archive (as release.yml builds it)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then suffix=.exe; else suffix=''; fi
+          bash scripts/package-cli.sh ci "${{ matrix.platform }}" "${{ matrix.target }}" "$suffix"
+      - name: Wheel (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          python -m pip install maturin==1.15.0
+          python -m maturin build --release --locked --out dist --target "${{ matrix.target }}"
+      - name: Wheel (Linux, manylinux_2_28 through zig)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python -m pip install maturin==1.15.0 ziglang==0.15.2
+          export PATH="$(python -c "import os, ziglang; print(os.path.dirname(ziglang.__file__))"):$PATH"
+          python -m maturin build --release --locked --out dist --target "${{ matrix.target }}" \
+            --zig --compatibility manylinux_2_28
+      - name: Linux glibc floor 2.28 (archive and wheel)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: python3 -I scripts/check-glibc-floor.py --floor 2.28 dist/*.tar.gz dist/*.whl
+      - name: Install the wheel into a fresh venv and run it
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/smoke"
+          python -m venv "$RUNNER_TEMP/smoke"
+          if [ "$RUNNER_OS" = "Windows" ]; then py="$RUNNER_TEMP/smoke/Scripts/python"; else py="$RUNNER_TEMP/smoke/bin/python"; fi
+          "$py" -m pip install --no-deps --no-index --find-links dist ras-commander-fast-precompute
+          "$py" - <<'PY'
+          import re, shutil, subprocess, sysconfig, tomllib
+          scripts = sysconfig.get_path("scripts")
+          tool = shutil.which("fast-precompute", path=scripts)
+          assert tool, "fast-precompute is not in the venv scripts directory"
+          assert shutil.which("fast-precompute-hdf-writer", path=scripts), "writer executable is missing"
+          version = tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"]
+          out = subprocess.run([tool, "--version"], check=True, capture_output=True, text=True).stdout.strip()
+          print(out)
+          assert out == f"fast-precompute {version}", (out, version)
+          # `capabilities` has no --help of its own; the top-level help lists it.
+          helptext = subprocess.run([tool, "--help"], check=True, capture_output=True, text=True).stdout
+          assert "fast-precompute capabilities" in helptext, "capabilities is missing from --help"
+          # A plan that does not exist exits non-zero without a crash.
+          missing = subprocess.run([tool, "capabilities", "missing.p01"], capture_output=True, text=True)
+          assert missing.returncode in (1, 2, 3), missing.returncode
+          print("smoke ok")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-smoke-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
