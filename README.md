@@ -30,7 +30,8 @@ fast-precompute capabilities Project.p01           # exit 3 and a reason if refu
 fast-precompute build Project.p01 --out NEW_DIR    # writes the bundle atomically
 ```
 
-See [docs/usage.md](docs/usage.md) for options, report schemas and exit codes.
+See the [documentation site](https://rascommander.info/fastprecompute/) and
+[docs/usage.md](docs/usage.md) for options, report schemas and exit codes.
 
 ## What is qualified
 
