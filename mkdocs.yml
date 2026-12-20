@@ -1,0 +1,28 @@
+site_name: RAS Commander — Fast-Precompute (Experimental)
+site_description: Experimental, opt-in Rust HEC-RAS plan pre-compute engine for ras-commander (not for regulatory use)
+site_url: https://rascommander.info/fastprecompute/
+repo_url: https://github.com/gpt-cmdr/ras-commander-fast-precompute
+repo_name: gpt-cmdr/ras-commander-fast-precompute
+edit_uri: edit/main/docs/
+theme:
+  name: material
+  custom_dir: docs/overrides
+extra_css:
+  - stylesheets/clb-branding.css
+hooks:
+  - scripts/mkdocs_social_meta.py
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences
+nav:
+  - Overview: README.md
+  - Usage: usage.md
+  - Equivalence Record: equivalence.md
+  - Stock 7.0.2 Plans (92-Plan Record): stock-702-plans.md
+  - Validation Record: validation.md
+  - Known Gaps: known-gaps.md
+  - Releasing: releasing.md

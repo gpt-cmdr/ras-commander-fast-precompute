@@ -11,3 +11,9 @@
 - CI and releases run only on CLB self-hosted runners. Feature work goes on branches with a pull request. Nothing is published to crates.io or PyPI until a maintainer decides to.
 - **Fork pull requests.** Every self-hosted job in a workflow that has a `pull_request` trigger is gated on the head repository being this one, and `pull_request_target` is never used. Keep that gate on any new job. The repository also needs the setting "Require approval for all outside collaborators" for fork workflows; that is a maintainer action in repository settings.
 - **Releases build a draft and stop.** The tested binary is the shipped binary: the release workflow creates a draft with `SHA256SUMS`, and a separate manual workflow verifies the draft's assets and publishes it without rebuilding. See [docs/releasing.md](docs/releasing.md).
+
+## Documentation site
+
+- The docs in `docs/` publish to https://rascommander.info/fastprecompute/ on every push to `main`. The build infrastructure is in `CLB-Engineering-Corporation/ras-commander-docs`. A broken `mkdocs.yml` or a missing nav page fails the live build.
+- The site build adds the shared cross-product theme (product switcher, `stylesheets/clb-branding.css`) into `docs/overrides/` at publish time. Keep `theme.custom_dir: docs/overrides` and the `extra_css` entry in `mkdocs.yml`, and do not copy the shared theme into this repository.
+- User-facing guidance for ras-commander users stays on the ras-commander site (https://rascommander.info/ras/native-engine/#precompute-engine); link to it rather than duplicating it here.
