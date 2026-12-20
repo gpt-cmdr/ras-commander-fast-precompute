@@ -1,6 +1,19 @@
 # ras-commander-fast-precompute
 
-**Experimental. Not for regulatory use.**
+<p align="center"><img src="docs/images/logo/ras-commander-fast-precompute_logo.svg" alt="RAS Commander Fast-Precompute: Experimental Rust Plan Pre-Compute Engine (Opt-In)" width="450"></p>
+
+![status: experimental](https://img.shields.io/badge/status-experimental-orange)
+![mode: opt-in only](https://img.shields.io/badge/mode-opt--in%20only-blue)
+![license: MIT](https://img.shields.io/badge/license-MIT-green)
+
+> **Experimental · Opt-In Only · Not for Regulatory Use.** This engine is not HEC-RAS, is not
+> affiliated with or endorsed by HEC/USACE, and is strictly **opt-in** — native HEC-RAS remains the
+> default in [RAS Commander](https://rascommander.info/ras/native-engine/#precompute-engine).
+> Unqualified plans or unverified inputs are refused before anything is written. Compare every
+> bundle and downstream solve against native HEC-RAS (for example with `RasValidate.compare_engines`
+> grading **L1**, **L2**, **L3**, or other parity outcomes) so engineers can determine whether the
+> outputs fit their **research and non-regulatory** uses. Floodplain studies, permits, and
+> regulatory submittals must use official HEC-RAS.
 
 A Rust reproduction of the HEC-RAS "Completing Geometry, Flow and Plan" step for qualified unsteady
 plans. For a supported plan it writes the same pre-solve bundle that HEC-RAS hands to its unsteady
