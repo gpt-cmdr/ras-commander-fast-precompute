@@ -6,8 +6,8 @@
 ![mode: opt-in only](https://img.shields.io/badge/mode-opt--in%20only-blue)
 ![license: MIT](https://img.shields.io/badge/license-MIT-green)
 
-> **Experimental Â· Opt-In Only Â· Not for Regulatory Use.** This engine is not HEC-RAS, is not
-> affiliated with or endorsed by HEC/USACE, and is strictly **opt-in** â€” native HEC-RAS remains the
+> **Experimental · Opt-In Only · Not for Regulatory Use.** This engine is not HEC-RAS, is not
+> affiliated with or endorsed by HEC/USACE, and is strictly **opt-in** — native HEC-RAS remains the
 > default in [RAS Commander](https://rascommander.info/ras/native-engine/#precompute-engine).
 > Unqualified plans or unverified inputs are refused before anything is written. Compare every
 > bundle and downstream solve against native HEC-RAS (for example with `RasValidate.compare_engines`
@@ -74,7 +74,7 @@ volatile attributes. Details and citations are in [docs/validation.md](docs/vali
 | Scope | HEC-RAS | Result | Notes |
 | --- | --- | --- | --- |
 | Official example archive, all 92 registered unsteady plans (1D, 2D, coupled, pipes, sediment, rules, breaches, DSS6) | 7.0.2 | 90 of 92 pass: 88 bitwise, 2 equivalent under a scoped allowlist. The other two, BaldEagleCrkMulti2D p03 and p06 on the 8-core archived reference, are not claimed: both are refused with `input.fingerprint` because the stock g09 geometry cache in the example archive is not the qualified one (see the next row for their one-core results) | Archived references were captured at 8 cores. [Per-plan record](docs/stock-702-plans.md). Receipt SHA-256 in the [evidence index](docs/equivalence.md#evidence-index) |
-| BaldEagleCrkMulti2D stock plans p01â€“p06, p13, p15, p17â€“p19 | 7.0.2, one core | 11 of 11 equivalent on Windows; p06 is bitwise on Windows. On Linux, the other 10 are the same and p06 is equivalent except two listed precipitation-weight datasets: `Cell Weights` (1 value, largest difference 1.16e-10) and `Face Weights` (2 values, largest difference 5.8e-11) under `/Event Conditions/Meteorology/Precipitation/2D Flow Areas/BaldEagleCr/`. The Linux replay reports the p06 row as `different`; that is the expected Linux result | Release gate. Other plans pending. Replay `compare.json` hashes in [docs/equivalence.md](docs/equivalence.md#hec-example-projects-hec-ras-702) |
+| BaldEagleCrkMulti2D stock plans p01–p06, p13, p15, p17–p19 | 7.0.2, one core | 11 of 11 equivalent on Windows; p06 is bitwise on Windows. On Linux, the other 10 are the same and p06 is equivalent except two listed precipitation-weight datasets: `Cell Weights` (1 value, largest difference 1.16e-10) and `Face Weights` (2 values, largest difference 5.8e-11) under `/Event Conditions/Meteorology/Precipitation/2D Flow Areas/BaldEagleCr/`. The Linux replay reports the p06 row as `different`; that is the expected Linux result | Release gate. Other plans pending. Replay `compare.json` hashes in [docs/equivalence.md](docs/equivalence.md#hec-example-projects-hec-ras-702) |
 | Klawitter p01 (DSS7, pipes) | 7.0.2 | Bitwise (152 datasets) | HEC Klawitter 2D tutorial project (HEC download) |
 | USGS ScienceBase Toro Negro Lower p08 (1D restart) | 7.0.2 | Bitwise (80 datasets, sidecars, restart) | Plan as consumed by the native capture. 8 cores |
 | USGS ScienceBase Siletz River p08 | 7.0.1 | Bitwise (105 datasets) | Regression case. Not requalified at 7.0.2 |
@@ -122,7 +122,7 @@ Rules come from three kinds of source, and each is marked as such.
 
 - **Inspection of HEC-RAS program files.** Some rules were identified by inspecting HEC-RAS program files, then checked against HEC-RAS results. This applies to
   one rule group only: the 2D diffusion-wave eddy-viscosity rule. The `None` and `0.0` values it writes are
-  confirmed by two HEC-RAS comparisons (WA2 `54decaffâ€¦`, WA3 `46ecd8bbâ€¦`). Its 6.x form, and the claim
+  confirmed by two HEC-RAS comparisons (WA2 `54decaff…`, WA3 `46ecd8bb…`). Its 6.x form, and the claim
   that the solver ignores the plan-text eddy values, have no HEC-RAS comparison and are **assumptions**.
 - **Native HEC-RAS 7.0.2 outputs**, from pre-solve handoffs captured by stopping the run and from
   completed runs, not from inspection: the WA3 crest end rule, the roughness slot count (71), the host
