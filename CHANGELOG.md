@@ -87,7 +87,7 @@ retained receipt, and [docs/validation.md](docs/validation.md) for the criteria.
   qualification. Evidence SHA-256 `46ecd8bb48e11146c44a7344fca6795b0b4f6f165c71a922ce46b2b8ee2f91a6`
   ([docs/equivalence.md](docs/equivalence.md)). The route needs `--cores 1 --frozen-geometry-ledger` with
   the fast-preprocess 0.2.0 ledger. The WA3 crest end rule and the roughness slot count (71) are
-  assumptions, single-capture constants from native HEC-RAS 7.0.2 outputs (not inspection), until they are
+  assumptions, single-capture constants from native HEC-RAS 7.0.2 outputs, until they are
   derived from native behaviour
   ([docs/known-gaps.md](docs/known-gaps.md#amite-wa3-p01-same-area-2d-702)).
 - Same-area 2D plans: the metadata check admits the HEC-RAS 6.x turbulence block of a diffusion-wave

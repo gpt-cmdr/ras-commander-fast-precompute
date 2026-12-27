@@ -29,7 +29,7 @@ remains is listed under [Open after 0.1.0](#open-after-010). Per-model status is
   The Windows comparisons found eight one-ULP differences in the two cases' 10,183,452
   precipitation interpolation weights. Six values differ in MIDG02 and two in UPGU3.
   Both remain partial matches. Do not rely on them for bitwise reproduction.
-- The 6.6 parity target is a CLB03 RAS Commander capture under Wine. A separate
+- The 6.6 parity target is a RAS Commander capture under Wine. A separate
   Windows p06 run with the cold geometry preserved all hydraulic tables, but changed
   one polygon ordinate by one binary64 step. The host used local layer dates and
   different negative-station text in the execution file. See the [qualification
@@ -85,10 +85,8 @@ The same-area profiles admit two plan-text forms for the 2D turbulence block and
 | `Equation` other than `0` | refused (`plan.equation_set`) |
 | Some of the four keys set, or a value that is not a finite non-negative number | refused (`plan.turbulence_block`) |
 
-Where the rule came from. Some rules were identified by inspecting HEC-RAS program files, then checked against HEC-RAS results. This is the only
-rule group in this engine that came from inspecting program files (see
-[validation.md](validation.md#how-rules-were-established)). What a HEC-RAS comparison confirms and what it
-does not:
+What a HEC-RAS comparison confirms and what it does not (see
+[validation.md](validation.md#how-rules-were-established)):
 
 - **Confirmed:** the written values, `2D Turbulence Formulation=None` and the three mixing coefficients
   `0.0`, for plans without eddy values in the plan text (WA2 comparison `54decaff…`, WA3 comparison

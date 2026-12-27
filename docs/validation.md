@@ -74,7 +74,7 @@ The native run started with the Rust geometry as the only compiled geometry in t
 
 ### Supplemental Windows p06 load on a second host
 
-The p06 run with the same cold input on both sides above differs only on eight layer dates after copying the project. An additional Windows run preserved the source layer bytes and modification times. It showed local clock time in those attributes, a different land-cover hash, one binary64 step in a polygon ordinate and a different negative-station format in three execution-sidecar fields. The timing and formatting results are specific to the tested hosts. This supplemental run is outside the CLB03 gate.
+Apart from the schema differences listed above, the p06 run with the same cold input on both sides differs only on eight layer dates after copying the project. An additional Windows run preserved the source layer bytes and modification times. It showed local clock time in those attributes, a different land-cover hash, one binary64 step in a polygon ordinate and a different negative-station format in three execution-sidecar fields. The timing and formatting results are specific to the tested hosts. This supplemental run is outside the parity gate.
 
 | One-core plan | Exact datasets | Byte-exact sidecars | Schema differences | Attribute differences outside exceptions | Strict |
 |---|---:|---:|---:|---:|---|
@@ -171,11 +171,9 @@ Scope and limits:
 
 ## How rules were established
 
-Rules in the compiler come from three kinds of source. Each rule below is marked with its source and
-with what, if anything, confirms it.
+Each rule group below is marked with what, if anything, confirms it.
 
-**Inspection of HEC-RAS program files.** Some rules were identified by inspecting HEC-RAS program files, then checked against HEC-RAS results. This applies to
-one rule group only: the 2D diffusion-wave eddy-viscosity rule (`wa2_metadata.rs`; see
+**2D diffusion-wave eddy viscosity** (`wa2_metadata.rs`; see
 [known-gaps.md](known-gaps.md#eddy-viscosity-and-turbulence-in-same-area-diffusion-wave-plans)).
 - Confirmed by HEC-RAS comparisons: the values it writes, `2D Turbulence Formulation=None` and the three
   mixing coefficients `0.0`, for plans whose text carries no eddy values (the WA2 comparison `54decaff…`
@@ -185,7 +183,7 @@ one rule group only: the 2D diffusion-wave eddy-viscosity rule (`wa2_metadata.rs
 - **Assumption:** the claim that the solver ignores the plan-text eddy values. No HEC-RAS comparison
   shows it.
 
-**Native HEC-RAS 7.0.2 outputs, not inspection.** These rules were taken from pre-solve handoffs
+**Native HEC-RAS 7.0.2 outputs.** These rules were taken from pre-solve handoffs
 captured by stopping a run and from completed runs: the WA3 crest end rule, the WA3 roughness slot
 count (71), the host core-count clamp, the structure edit-stamp clamp and the gate user-curve layouts.
 The crest end rule (observed on three connections) and the roughness slot count are **assumptions**:

@@ -297,13 +297,21 @@ fn check_inputs(manifest: &Value, pin: &Value) -> R<()> {
     Ok(())
 }
 
+// A UNC file path needs a server, a share and a file name: \\server\share\file.
+fn is_unc_file(path: &str) -> bool {
+    path.strip_prefix("\\\\").is_some_and(|rest| {
+        let parts: Vec<&str> = rest.split('\\').collect();
+        parts.len() >= 3 && parts.iter().all(|part| !part.trim().is_empty())
+    })
+}
+
 // The boundary file stores the full Windows output DSS path. For a Linux
 // build a caller can bind the target Windows project without accessing it.
 fn checked_project_path(path: &str, basename: &str) -> R<String> {
     let normalized = path.replace('/', "\\");
     let bytes = normalized.as_bytes();
     let absolute = matches!(bytes,[drive,b':',b'\\',..] if drive.is_ascii_alphabetic())
-        || normalized.starts_with("\\\\");
+        || is_unc_file(&normalized);
     if !absolute
         || !normalized.is_ascii()
         || bytes.iter().any(|c| c.is_ascii_control())
@@ -576,13 +584,21 @@ mod tests {
             checked_project_path("Z:/run/Case.prj", name).unwrap(),
             r"Z:\run\Case.prj"
         );
+        for good in [r"\\server\share\Case.prj", r"\\server\share\run\Case.prj"] {
+            assert_eq!(checked_project_path(good, name).unwrap(), good);
+        }
         for bad in [
             "Case.prj",
             "C:/run/Other.prj",
             "C:/run/../Case.prj",
             "C:/run\n/Case.prj",
+            r"\\Case.prj",
+            r"\\server\Case.prj",
+            r"\\\share\Case.prj",
+            r"\\server\\Case.prj",
+            r"\\ \share\Case.prj",
         ] {
-            assert!(checked_project_path(bad, name).is_err());
+            assert!(checked_project_path(bad, name).is_err(), "{bad}");
         }
     }
 }

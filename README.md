@@ -118,14 +118,13 @@ executables. Gaps are listed in [docs/known-gaps.md](docs/known-gaps.md).
 
 ## How rules were established
 
-Rules come from three kinds of source, and each is marked as such.
+Each rule group is listed with what confirms it.
 
-- **Inspection of HEC-RAS program files.** Some rules were identified by inspecting HEC-RAS program files, then checked against HEC-RAS results. This applies to
-  one rule group only: the 2D diffusion-wave eddy-viscosity rule. The `None` and `0.0` values it writes are
+- **2D diffusion-wave eddy viscosity.** The `None` and `0.0` values this rule writes are
   confirmed by two HEC-RAS comparisons (WA2 `54decaff…`, WA3 `46ecd8bb…`). Its 6.x form, and the claim
   that the solver ignores the plan-text eddy values, have no HEC-RAS comparison and are **assumptions**.
 - **Native HEC-RAS 7.0.2 outputs**, from pre-solve handoffs captured by stopping the run and from
-  completed runs, not from inspection: the WA3 crest end rule, the roughness slot count (71), the host
+  completed runs: the WA3 crest end rule, the roughness slot count (71), the host
   core clamp, the edit-stamp clamp and the gate-curve layouts. The crest end rule and slot 71 are
   single-capture constants and are **assumptions**.
 - **No recorded origin:** the Bald Eagle p06 quadrilateral weight inversion has no recorded origin. It is
