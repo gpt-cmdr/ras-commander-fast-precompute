@@ -408,6 +408,10 @@ pub(crate) fn append(
         .ok_or_else(|| invalid("missing HDF root group"))?;
     // The 7.0.2 handoff keeps the carrier's projection on the root group.
     let projection = match profile.release {
+        Release::V66 => root["attrs"]
+            .as_array()
+            .and_then(|attrs| attrs.iter().find(|attr| attr["name"] == "Projection"))
+            .cloned(),
         Release::V701 => None,
         Release::V702 => Some(
             root["attrs"]

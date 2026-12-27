@@ -131,6 +131,17 @@ pub fn append(
     start: NaiveDateTime,
     end: NaiveDateTime,
 ) -> R<()> {
+    append_plan(encoder, schema, sources, start, end, true)
+}
+
+pub(crate) fn append_plan(
+    encoder: &mut Encoder<'_>,
+    schema: &mut Value,
+    sources: &ProjectSources,
+    start: NaiveDateTime,
+    end: NaiveDateTime,
+    with_breach: bool,
+) -> R<()> {
     let project = fs::read_to_string(&sources.project)?;
     let plan = fs::read_to_string(&sources.plan)?;
     let geom = fs::read_to_string(&sources.geometry)?;
@@ -200,10 +211,12 @@ pub fn append(
         group("/Plan Data", vec![]),
         group("/Plan Data/Plan Information", info),
         group("/Plan Data/Plan Parameters", parameters),
-        group("/Plan Data/Breach Data", vec![]),
         group("/Event Conditions", events),
     ]);
-    append_breaches(encoder, schema, &plan, &geom)?;
+    if with_breach {
+        groups.insert(groups.len() - 1, group("/Plan Data/Breach Data", vec![]));
+        append_breaches(encoder, schema, &plan, &geom)?;
+    }
     if !uses_storage {
         schema["datasets"]
             .as_array_mut()

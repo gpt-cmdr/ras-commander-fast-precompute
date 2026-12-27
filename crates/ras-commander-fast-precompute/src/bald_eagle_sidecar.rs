@@ -11,7 +11,7 @@ use std::fmt::Write;
 pub(crate) const RELEASE: &str = "HEC-RAS 7.0.1 June 2026";
 const G09_FINGERPRINT: u64 = 0x2ca5_1ebe_10b1_90a3;
 
-const BOUNDARY_PREFIX: &[&str] = &[
+pub(crate) const BOUNDARY_PREFIX: &[&str] = &[
     "       1       1       0       0",
     "       0       0",
     "       F",
@@ -30,7 +30,7 @@ const BOUNDARY_PREFIX: &[&str] = &[
     "Project Title, Plan Title and Plan ShortID",
 ];
 
-const BOUNDARY_SUFFIX: &[&str] = &[
+pub(crate) const BOUNDARY_SUFFIX: &[&str] = &[
     "Hydrograph Data",
     "       2",
     "       F       F       T       F       F               F",
@@ -61,7 +61,7 @@ const BOUNDARY_SUFFIX: &[&str] = &[
     "       0",
 ];
 
-const EXECUTION_LAYOUT: &[&str] = &[
+pub(crate) const EXECUTION_LAYOUT: &[&str] = &[
     "       1       1       0       7      20       F",
     "       4       7       0       1       0       0       1       0",
     "       0       1       0       F       T       1       0       0       1       0       0       0",
@@ -195,7 +195,7 @@ fn parse_dates(plan: &str) -> Result<(NaiveDateTime, NaiveDateTime), String> {
     Ok((parse(date, time)?, parse(end_date, end_time)?))
 }
 
-fn ras_date(date: NaiveDateTime) -> Result<String, String> {
+pub(crate) fn ras_date(date: NaiveDateTime) -> Result<String, String> {
     if date.hour() == 0 && date.minute() == 0 {
         let prior = date
             .checked_sub_signed(Duration::days(1))
@@ -246,7 +246,12 @@ fn numeric_field(value: &str) -> Result<String, String> {
     Ok(format)
 }
 
-fn job_control(out: &mut String, plan: &str, restart: Option<i64>) -> Result<(), String> {
+pub(crate) fn job_control(
+    out: &mut String,
+    plan: &str,
+    restart: Option<i64>,
+    legacy_warmup: bool,
+) -> Result<(), String> {
     line(out, "Job Control Information");
     for (label, key) in [
         ("  Computation Interval  =", "Computation Interval"),
@@ -257,10 +262,10 @@ fn job_control(out: &mut String, plan: &str, restart: Option<i64>) -> Result<(),
         let setting = value(plan, key)?;
         checked_field(setting, key, 8)?;
         if key == "UNET DtIC" {
-            if setting != "0" {
+            if setting != "0" && !(legacy_warmup && setting == "0.01") {
                 return Err("the observed g09 sidecar profile has no warmup interval".into());
             }
-            line(out, "  Warmup Interval       =  0 ");
+            line(out, &format!("  Warmup Interval       =  {setting} "));
         } else {
             line(out, &format!("{label} {setting}"));
         }
@@ -323,15 +328,15 @@ fn job_control(out: &mut String, plan: &str, restart: Option<i64>) -> Result<(),
 }
 
 /// Compile original g09 plan profiles from text and externally bound node IDs.
-pub(crate) fn compile(
-    release: Release,
+pub(crate) fn compile_g09_boundary(
+    release: &str,
     project_name: &str,
     project: &str,
     plan: &str,
     geometry: &str,
     unsteady: &str,
     connection_ids: &[(&str, u32)],
-) -> Result<Sidecars, String> {
+) -> Result<Vec<u8>, String> {
     if project_name != "BaldEagleDamBrk"
         || !project.lines().any(|line| line == "English Units")
         || value(plan, "Geom File")? != "g09"
@@ -346,8 +351,8 @@ pub(crate) fn compile(
     {
         return Err("unsupported Bald Eagle g09 sidecar profile".into());
     }
-    let boundary = compile_boundary(
-        release.banner(),
+    compile_boundary(
+        release,
         project_name,
         project,
         plan,
@@ -356,6 +361,27 @@ pub(crate) fn compile(
         connection_ids,
         None,
         None,
+    )
+}
+
+/// Compile original g09 plan profiles from text and externally bound node IDs.
+pub(crate) fn compile(
+    release: Release,
+    project_name: &str,
+    project: &str,
+    plan: &str,
+    geometry: &str,
+    unsteady: &str,
+    connection_ids: &[(&str, u32)],
+) -> Result<Sidecars, String> {
+    let boundary = compile_g09_boundary(
+        release.banner(),
+        project_name,
+        project,
+        plan,
+        geometry,
+        unsteady,
+        connection_ids,
     )?;
     let short_id = value(plan, "Short Identifier").or_else(|_| value(plan, "Short ID"))?;
 
@@ -627,7 +653,7 @@ fn compile_boundary(
     } else {
         None
     };
-    job_control(&mut boundary, plan, restart)?;
+    job_control(&mut boundary, plan, restart, false)?;
     line(&mut boundary, &format!("{project_name}.dss"));
     line(&mut boundary, "Computational Time Window");
     line(

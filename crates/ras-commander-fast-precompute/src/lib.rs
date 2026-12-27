@@ -97,6 +97,12 @@ mod klawitter_hdf;
 mod klawitter_sidecars;
 mod l40_levee_execution;
 mod l40_levee_plan;
+mod legacy66;
+#[cfg(feature = "dss")]
+mod legacy66_rain;
+mod legacy66_sidecars;
+#[cfg(feature = "dss")]
+mod legacy66_texas;
 mod levee_breach_plan;
 mod lwi_1d_bindings;
 #[cfg(feature = "dss")]
@@ -995,6 +1001,26 @@ pub fn run<I: IntoIterator<Item = std::ffi::OsString>>(args: I) -> R<()> {
                 false,
                 Some(admission),
             );
+        }
+        // Legacy geometry is a complete, fingerprinted input. Refuse
+        // refresh substitutions and retain the 7.x stock routes unchanged.
+        if geometry_refresh.is_none()
+            && matches!(
+                project.file_name().and_then(|v| v.to_str()),
+                Some(
+                    "BaldEagleDamBrk.prj"
+                        | "Chippewa_2D.prj"
+                        | "Amite_WA3.prj"
+                        | "WA5.prj"
+                        | "MIDG02.prj"
+                        | "UPGU3.prj"
+                )
+            )
+            && matches!(selected, "01" | "02" | "06" | "18" | "19")
+            && let Ok(legacy) = source::resolve(project, selected)
+            && legacy66::is_legacy(&legacy)?
+        {
+            return legacy66::build(&legacy, Path::new(writer), Path::new(destination));
         }
         if one_core
             && project.file_name().and_then(|name| name.to_str()) != Some("BaldEagleDamBrk.prj")

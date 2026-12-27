@@ -216,7 +216,7 @@ pub(crate) fn plan_parameters(encoder: &mut Encoder<'_>, plan: &str) -> R<Vec<Va
     Ok(attributes)
 }
 
-fn boundary_sidecar(sources: &ProjectSources, release: &str) -> R<Vec<u8>> {
+pub(crate) fn boundary_sidecar(sources: &ProjectSources, release: &str) -> R<Vec<u8>> {
     let file = hdf5_reader::Hdf5File::open(&sources.geometry_hdf)?;
     let nodes = file.dataset("/Geometry/GeomPreprocess/Node Info/Node Attributes")?;
     let bytes = nodes.read_raw_bytes()?;

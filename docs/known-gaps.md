@@ -6,6 +6,37 @@ each of them as a known limitation, now marked **(accepted limitation, 0.1.0)**.
 remains is listed under [Open after 0.1.0](#open-after-010). Per-model status is in
 [equivalence.md](equivalence.md).
 
+## HEC-RAS 6.6 Legacy Model Support
+
+- Qualification is limited to named one-core English-unit plans with the full September
+  2024 geometry banner and pinned authored inputs. A version label alone does not admit a
+  different simulation window, boundary, mesh, DSS file, active breach or sediment plan.
+  Stock multi-core plans can have different fingerprints from the tested variants.
+- The legacy route accepts an existing geometry or a qualified cold geometry produced by
+  fast-preprocess. The new 6.6 fingerprint binds all numeric datasets, fill values, shapes,
+  attribute types, projection and source paths. It removes the fast-preprocess producer
+  marker and normalizes recognized processing and layer dates only for admission.
+  The emitted geometry retains the verified producer marker, dates and paths. The parity harness still
+  reports differences outside its existing allowlist.
+- The Amite and Texas cases rely on existing mesh and connection records. Their
+  results do not establish a regional workflow from a completely new mesh. A successful
+  pre-solve comparison also does not establish solver parity. Same-area connections in
+  WA3 and WA5 still need explicit unqualified feature settings in fast-unsteady.
+- Use the default DSS-enabled build for Bald Eagle p06 and all four regional plans.
+  WA5's ten inflows are inline. Its inactive DSS paths are ignored, while its single
+  active DSS6 rainfall source is required. The Texas profiles use DSS7 precipitation.
+  UPGU3 also reads the active half-hourly DSS discharge in cubic feet per second.
+  The Windows comparisons found eight one-ULP differences in the two cases' 10,183,452
+  precipitation interpolation weights. Six values differ in MIDG02 and two in UPGU3.
+  Both remain partial matches. Do not rely on them for bitwise reproduction.
+- The 6.6 parity target is a CLB03 RAS Commander capture under Wine. A separate
+  Windows p06 run with the cold geometry preserved all hydraulic tables, but changed
+  one polygon ordinate by one binary64 step. The host used local layer dates and
+  different negative-station text in the execution file. See the [qualification
+  records](validation.md#hec-ras-66-legacy-model-support) before moving between hosts.
+- No 6.6 support is asserted for 1D reaches, pipe networks, sediment transport or
+  unlisted structures. The 7.x admission paths and comparison tolerances are unchanged.
+
 ## Scope
 
 - **Profile-pinned builds (accepted limitation, 0.1.0).** Each supported plan is matched by project filename and plan

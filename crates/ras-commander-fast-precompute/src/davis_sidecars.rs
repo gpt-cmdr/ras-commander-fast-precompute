@@ -83,7 +83,8 @@ struct BoundaryLayout {
     area_count: usize,
     hydrograph_count: usize,
     wa2: bool,
-    release: DavisRelease,
+    banner: &'static str,
+    set_switch: bool,
 }
 
 fn boundary(
@@ -98,7 +99,8 @@ fn boundary(
         area_count,
         hydrograph_count,
         wa2,
-        release,
+        banner,
+        set_switch,
     } = layout;
     let title = value(plan, "Plan Title")?;
     let short = value(plan, "Short Identifier")?;
@@ -132,11 +134,8 @@ fn boundary(
     // These two positional switches are pinned to the observed legacy
     // synthetic-reach layouts. Their field names remain unverified. The 7.0.1
     // same-area layout sets them; the 7.0.2 same-area capture clears them.
-    let layout_switch = if wa2 && release == DavisRelease::V701 {
-        "       T"
-    } else {
-        "       F"
-    };
+    // The 6.6 WA3 capture clears both, and WA5 sets both.
+    let layout_switch = if set_switch { "       T" } else { "       F" };
     let froude = if wa2 {
         match value(plan, "UNET Froude Reduction")? {
             "True" => 'T',
@@ -147,7 +146,7 @@ fn boundary(
         'F'
     };
     let mut lines = [
-        release.banner(),
+        banner,
         "       1       1       0       0",
         "       0       0",
         layout_switch,
@@ -579,7 +578,8 @@ pub(crate) fn compile_synthetic_reach(
                 area_count,
                 hydrograph_count,
                 wa2: false,
-                release,
+                banner: release.banner(),
+                set_switch: false,
             },
         )?,
         execution: execution(
@@ -606,6 +606,141 @@ pub(crate) fn compile_for(sources: &ProjectSources, release: DavisRelease) -> R<
         &sources.geometry_hdf,
         Profile::Davis(release),
     )
+}
+
+/// In the two gridded Texas events, rain is meteorology and normal
+/// depths are scalar conditions. Only an active DSS discharge adds to
+/// the synthetic upstream hydrograph count.
+fn texas_inventory(flow: &str, area: &str) -> R<(usize, usize)> {
+    let mut normal_depths = 0;
+    let mut hydrographs = 1;
+    let mut labels = std::collections::BTreeSet::new();
+    for block in flow.split("\nBoundary Location=").skip(1) {
+        let fields: Vec<_> = block
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .collect();
+        let ["", "", "", "", "", location, "", label, ""] = fields.as_slice() else {
+            return Err(invalid("invalid 6.6 Texas boundary location").into());
+        };
+        if *location != area || label.is_empty() || !labels.insert(*label) {
+            return Err(invalid("unexpected or duplicate 6.6 Texas boundary").into());
+        }
+        if let Ok(slope) = value(block, "Friction Slope") {
+            let slope = slope
+                .strip_suffix(",0")
+                .ok_or_else(|| invalid("unsupported Texas slope flags"))?
+                .parse::<f32>()?;
+            if !slope.is_finite() || slope <= 0. {
+                return Err(invalid("invalid Texas normal depth").into());
+            }
+            normal_depths += 1;
+        } else if *label == "Inflow_from_UPGU2"
+            && value(block, "Use DSS")? == "True"
+            && value(block, "Flow Hydrograph")? == "0"
+            && !value(block, "DSS File")?.is_empty()
+            && !value(block, "DSS Path")?.is_empty()
+        {
+            hydrographs += 1;
+        } else {
+            return Err(invalid("unexpected Texas flow record").into());
+        }
+    }
+    Ok((normal_depths, hydrographs))
+}
+
+/// The 6.6 single-area Texas plans have no connections. All actual rain,
+/// boundary ordinates and face bindings are produced in the event HDF.
+pub(crate) fn texas_66(
+    sources: &ProjectSources,
+    area: &str,
+    normal_depths: usize,
+    dss_inflow: bool,
+) -> R<Sidecars> {
+    use crate::sidecar::{EtherRelease, synthetic_execution};
+    use crate::source::read_ras_text;
+    let project_name = sources
+        .project
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| invalid("invalid Texas project name"))?;
+    let project = read_ras_text(&sources.project)?;
+    let plan = read_ras_text(&sources.plan)?;
+    let flow = read_ras_text(&sources.unsteady)?;
+    let geometry = read_ras_text(&sources.geometry)?;
+    let short = value(&plan, "Short Identifier")?;
+    if !sources.english
+        || sources.sediment_active
+        || sources.gridded_dss.is_none()
+        || sources.geometry_number != "01"
+        || sources.unsteady.extension().and_then(|s| s.to_str()) != Some("u01")
+        || short.is_empty()
+        || !short.is_ascii()
+        || short.len() > 64
+        || value(&flow, "Use Restart")? != "0"
+        || value(&geometry, "Storage Area")?
+            .split(',')
+            .next()
+            .map(str::trim)
+            != Some(area)
+        || geometry
+            .lines()
+            .any(|l| l.starts_with("Connection=") || l.starts_with("River Reach="))
+    {
+        return Err(invalid("unsupported Texas single-area plan").into());
+    }
+    let (count, hydrograph_count) = texas_inventory(&flow, area)?;
+    if count != normal_depths || hydrograph_count != 1 + usize::from(dss_inflow) {
+        return Err(invalid("unexpected Texas boundary inventory").into());
+    }
+    let file = Hdf5File::open(&sources.geometry_hdf)?;
+    let nodes = Table::read(&file, &format!("{PREPROCESS}/Node Info/Node Attributes"))?;
+    if nodes.len() != 3 || nodes.field(0, "Type")? != "2D Area" || nodes.field(0, "Name")? != area {
+        return Err(invalid("expected one compiled Texas area and two sections").into());
+    }
+    for (row, station) in [(1, "100"), (2, "0")] {
+        if nodes.field(row, "Type")? != "Cross Section"
+            || nodes.field(row, "River")? != "Fake River"
+            || nodes.field(row, "Reach")? != "Fake Reach"
+            || nodes.field(row, "Station")? != station
+        {
+            return Err(invalid("unexpected Texas synthetic reach").into());
+        }
+    }
+    let records = area_records(&geometry)?;
+    let [name, surface] = records.as_slice() else {
+        return Err(invalid("expected a single Texas area").into());
+    };
+    let wfx = plan_number(&plan, "UNET WFX")?;
+    let sfx = plan_number(&plan, "UNET SFX")?;
+    let execution = synthetic_execution(
+        short,
+        [name, surface],
+        EtherRelease::V701,
+        ("0", "0"),
+        &format!("       1{wfx:>8}{sfx:>8}       F       F       1"),
+    )
+    .map_err(|e| invalid(&e))?;
+    Ok(Sidecars {
+        boundary: boundary(
+            value(&project, "Proj Title")?,
+            project_name,
+            &plan,
+            &nodes,
+            BoundaryLayout {
+                reach_start: 2,
+                area_count: 1,
+                hydrograph_count,
+                wa2: true,
+                banner: crate::same_area::Release::V66.banner(),
+                set_switch: false,
+            },
+        )?,
+        execution,
+    })
 }
 
 /// Encode the same-area p01 boundary sidecar using its authored plan and refreshed
@@ -646,12 +781,19 @@ pub(crate) fn wa2_boundary(sources: &ProjectSources, profile: &AreaProfile) -> R
     }
     let mut hydrograph_count = 1; // Synthetic upstream boundary.
     let mut normal_depths = 0;
+    let mut inline_count = 0;
     for record in flow.split("\nBoundary Location=").skip(1) {
         if let Ok(slope) = value(record, "Friction Slope") {
             if !slope.parse::<f64>()?.is_finite() {
                 return Err(invalid("invalid normal depth").into());
             }
             normal_depths += 1;
+        } else if matches!(profile.dss, DssRules::LegacyWa5)
+            && value(record, "Use DSS")? == "False"
+            && value(record, "Flow Hydrograph")? == "300"
+        {
+            inline_count += 1;
+            hydrograph_count += 1;
         } else if value(record, "Use DSS")? == "True"
             && (value(record, "Flow Hydrograph").ok() == Some("0")
                 || value(record, "Precipitation Hydrograph").ok() == Some("0"))
@@ -663,6 +805,7 @@ pub(crate) fn wa2_boundary(sources: &ProjectSources, profile: &AreaProfile) -> R
     }
     let hydrographs_admitted = match profile.dss {
         DssRules::Fixed => hydrograph_count == 3,
+        DssRules::LegacyWa5 => hydrograph_count == 12 && inline_count == 10,
         // The synthetic upstream boundary, a precipitation excess and an optional discharge.
         DssRules::AnyInterval => (2..=3).contains(&hydrograph_count),
     };
@@ -702,7 +845,37 @@ pub(crate) fn wa2_boundary(sources: &ProjectSources, profile: &AreaProfile) -> R
             area_count: 1,
             hydrograph_count,
             wa2: true,
-            release: profile.release.davis(),
+            banner: profile.release.banner(),
+            set_switch: if profile.release == crate::same_area::Release::V66 {
+                matches!(profile.dss, DssRules::LegacyWa5)
+            } else {
+                profile.release.davis() == DavisRelease::V701
+            },
         },
     )
+}
+
+#[cfg(test)]
+mod texas_tests {
+    use super::*;
+    #[test]
+    fn texas_gridded_rain_and_normal_depths_are_not_hydrographs() -> R<()> {
+        let source = "Use Restart=0\nBoundary Location=,,,,,A,,Outlet,\nFriction Slope=0.002,0\nMet BC=Precipitation|Mode=Gridded\n";
+        assert_eq!(texas_inventory(source, "A")?, (1, 1));
+        let inflow = "Boundary Location=,,,,,A,,Inflow_from_UPGU2,\nFlow Hydrograph=0\nUse DSS=True\nDSS File=q.dss\nDSS Path=/A/B/FLOW/D/E/F/\n";
+        assert_eq!(texas_inventory(&format!("{source}{inflow}"), "A")?, (1, 2));
+        assert!(texas_inventory(&format!("{source}{source}"), "A").is_err());
+        assert!(
+            texas_inventory(&format!("{source}{inflow}").replace("True", "False"), "A").is_err()
+        );
+        Ok(())
+    }
+    #[test]
+    fn texas_rejects_unknown_area_and_slope_flags() {
+        let source = "Use Restart=0\nBoundary Location=,,,,,A,,Outlet,\nFriction Slope=0.002,0\n";
+        assert!(texas_inventory(source, "B").is_err());
+        for slope in ["NaN,0", "0.002,1", "0,0", "-1,0", "0.002"] {
+            assert!(texas_inventory(&source.replace("0.002,0", slope), "A").is_err());
+        }
+    }
 }

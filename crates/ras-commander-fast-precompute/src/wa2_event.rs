@@ -12,7 +12,7 @@ use hdf5_reader::Hdf5File;
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
-fn binding_attrs(
+pub(crate) fn binding_attrs(
     encoder: &mut Encoder<'_>,
     label: &str,
     binding: external_faces::Binding,
@@ -30,7 +30,7 @@ fn binding_attrs(
     ])
 }
 
-fn append(
+pub(crate) fn append(
     encoder: &mut Encoder<'_>,
     schema: &mut Value,
     inputs: &ProjectSources,
@@ -45,6 +45,7 @@ fn append(
     let (forcing, mut receipt) = wa2_dss::read(&inputs.plan, &inputs.unsteady, profile.dss)?;
     let plan = fs::read_to_string(&inputs.plan)?;
     let (start, end) = parse_dates(&plan)?;
+    let window = end - start;
     let (start, end) = (event_date(start), event_date(end));
     let mut boundary_receipts = Vec::new();
     let mut written = Vec::new();
@@ -93,6 +94,69 @@ fn append(
     }
 
     let unsteady = fs::read_to_string(&inputs.unsteady)?;
+    if matches!(profile.dss, same_area::DssRules::LegacyWa5) {
+        let mut count = 0;
+        for block in unsteady.split("\nBoundary Location=").skip(1) {
+            if value(block, "Flow Hydrograph").is_err() {
+                continue;
+            }
+            let location = block
+                .lines()
+                .next()
+                .unwrap_or("")
+                .split(',')
+                .map(str::trim)
+                .collect::<Vec<_>>();
+            let ["", "", "", "", "", bound_area, "", label] = location.as_slice() else {
+                return Err(invalid("expected WA5 2D flow boundary").into());
+            };
+            if *bound_area != area
+                || value(block, "Interval")? != "1HOUR"
+                || value(block, "Use DSS")? != "False"
+                || value(block, "Use Fixed Start Time")? != "False"
+                || value(block, "Is Critical Boundary")? != "False"
+            {
+                return Err(invalid("unqualified WA5 hourly boundary").into());
+            }
+            let series = crate::read_series(block, "Flow Hydrograph")?;
+            let n = usize::try_from(window.num_seconds())?.div_ceil(3600) + 1;
+            if series.len() < n {
+                return Err(invalid("incomplete WA5 hydrograph").into());
+            }
+            let rows: Vec<_> = series[..n]
+                .iter()
+                .enumerate()
+                .flat_map(|(i, &v)| [i as f32 / 24., v])
+                .collect();
+            let binding = bindings
+                .remove(*label)
+                .ok_or_else(|| invalid("WA5 boundary has no binding"))?;
+            let mut attrs = binding_attrs(encoder, label, binding)?;
+            attrs.extend([
+                encoder.string("2D Flow Area", &[area], false)?,
+                encoder.i32s("Node Index", &[node], false)?,
+                encoder.string("Interval", &["Days"], false)?,
+                encoder.string("Data Type", &["INST-VAL"], false)?,
+                encoder.string("Start Date", &[&start], false)?,
+                encoder.string("End Date", &[&end], false)?,
+                encoder.f32s(
+                    "EG Slope For Distributing Flow",
+                    &[value(block, "Flow Hydrograph Slope")?.parse()?],
+                    None,
+                )?,
+            ]);
+            let name = format!("{CONDITIONS}/Flow Hydrographs/2D: {area} BCLine: {label}");
+            written.push(dataset(
+                encoder.f32s(&name, &rows, Some(vec![n, 2]))?,
+                attrs,
+            ));
+            count += 1;
+        }
+        if count != 10 {
+            return Err(invalid("WA5 requires ten inline hydrographs").into());
+        }
+        flow_hydrographs = true;
+    }
     let mut normal_count = 0;
     for block in unsteady.split("\nBoundary Location=").skip(1) {
         let Ok(slope) = value(block, "Friction Slope") else {

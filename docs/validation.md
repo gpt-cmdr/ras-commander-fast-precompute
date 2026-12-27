@@ -3,7 +3,7 @@
 This page records what has been compared and what the comparisons found. A result applies only to the
 exact project, plan, HEC-RAS version, input revisions and geometry cache it names. It does not
 extend to other inputs. Each result cites the SHA-256 of the retained file it rests on; the hashes are
-listed in the [evidence index](equivalence.md#evidence-index). The files are held by the maintainers and are not published (see
+listed in the [evidence index](equivalence.md#evidence-index) or the [6.6 receipts](#retained-66-comparison-receipts). The files are held by the maintainers and are not published (see
 [known-gaps.md](known-gaps.md#evidence-is-not-yet-public)). A claim without a listed hash is marked
 `unmeasured`.
 
@@ -11,6 +11,112 @@ No benchmark timings are recorded here.
 
 For each model and plan, its tier, reference core count, refusal keys and the SHA-256 of its retained
 receipt, see [equivalence.md](equivalence.md).
+
+## HEC-RAS 6.6 Legacy Model Support
+
+These one-core profiles refer to the tested revisions in
+[legacy66_inputs.json](../crates/ras-commander-fast-precompute/src/legacy66_inputs.json).
+The HDF banner is `HEC-RAS 6.6 September 2024`. Older project text may still describe
+the release that authored a model. The actual geometry HDF and all required inputs
+are checked before publishing. For each native reference the pre-solve files came
+from RAS Commander. The Rust build used the corresponding Windows project path in
+the serialized output. The [bundle harness](../harness/compare_bundle.py) checks the
+temporary plan HDF, both sidecars and additional files under its existing rules.
+
+### Matching geometry input
+
+The two producers used the same compiled geometry. The fresh p18 mesh uses a second native fingerprint, distinct from the archived g11 geometry in the cold solver run. A fresh MIDG02 capture changed eight face perimeter values, and the UPGU3 repeat changed two curve rows for one face. The alternate native outputs are pinned independently. This isolates plan and sidecar generation. Chippewa uses the compiled geometry in its retained pre-solve file for this comparison only.
+
+| One-core plan | Exact datasets | Byte-exact sidecars | Schema differences | Attribute differences outside exceptions | Strict |
+|---|---:|---:|---:|---:|---|
+| Bald Eagle p06 | 130/130 | 2/2 | 0 | 0 | pass |
+| Bald Eagle p18 | 143/143 | 2/2 | 0 | 0 | pass |
+| Bald Eagle p19 | 123/123 | 2/2 | 0 | 0 | pass |
+| Chippewa p02 | 90/90 | 2/2 | 0 | 0 | pass |
+| WA3 p01 | 109/109 | 2/2 | 0 | 0 | pass |
+| WA5 p01 | 124/124 | 2/2 | 0 | 0 | pass |
+| MIDG02 p01 | 158/160 | 2/2 | 0 | 0 | fail |
+| UPGU3 p01 | 125/127 | 2/2 | 0 | 0 | fail |
+
+### Cold geometry versus independent native geometry
+
+These comparisons use newly written geometry on the Rust side and an independently prepared native geometry on the reference side. Source dates, processing dates and the producer marker carry through into the plan. Chippewa also uses equivalent projection text and relocated material paths. These differences remain visible to the gate. The independent p18 capture changed mesh numbering, including 163 cell center rows in BaldEagleCr and the execution-sidecar indexes. The strict comparison includes this difference. The controlled g11 replay below tests the original numbering.
+
+| One-core plan | Exact datasets | Byte-exact sidecars | Schema differences | Attribute differences outside exceptions | Strict |
+|---|---:|---:|---:|---:|---|
+| Bald Eagle p06 | 130/130 | 2/2 | 0 | 17 | fail |
+| Bald Eagle p18 | 122/143 | 1/2 | 1 | 6 | fail |
+| Bald Eagle p19 | 123/123 | 2/2 | 0 | 5 | fail |
+| Chippewa p02 | 90/90 | 2/2 | 0 | 17 | fail |
+
+### Cold p18 against the original native numbering
+
+| One-core plan | Exact datasets | Byte-exact sidecars | Schema differences | Attribute differences outside exceptions | Strict |
+|---|---:|---:|---:|---:|---|
+| Bald Eagle p18 | 143/143 | 2/2 | 0 | 4 | fail |
+
+### Same compiled g11 on both sides
+
+| One-core plan | Exact datasets | Byte-exact sidecars | Schema differences | Attribute differences outside exceptions | Strict |
+|---|---:|---:|---:|---:|---|
+| Bald Eagle p18 | 143/143 | 2/2 | 0 | 0 | pass |
+
+### Cold geometry supplied to both producers
+
+The native run started with the Rust geometry as the only compiled geometry in the project. Native preparation rewrote each file. All 462 geometry datasets and the fast-preprocess producer marker were retained in the native temporary plans. Rust used the same original geometry file in each comparison.
+
+| One-core plan | Exact datasets | Byte-exact sidecars | Schema differences | Attribute differences outside exceptions | Strict |
+|---|---:|---:|---:|---:|---|
+| Bald Eagle p06 | 130/130 | 2/2 | 16 | 8 | fail |
+| Bald Eagle p18 | 143/143 | 2/2 | 10 | 0 | pass |
+| Bald Eagle p19 | 123/123 | 2/2 | 10 | 0 | pass |
+| Chippewa p02 | 90/90 | 2/2 | 4 | 0 | pass |
+
+### Supplemental Windows p06 load on a second host
+
+The p06 run with the same cold input on both sides above differs only on eight layer dates after copying the project. An additional Windows run preserved the source layer bytes and modification times. It showed local clock time in those attributes, a different land-cover hash, one binary64 step in a polygon ordinate and a different negative-station format in three execution-sidecar fields. The timing and formatting results are specific to the tested hosts. This supplemental run is outside the CLB03 gate.
+
+| One-core plan | Exact datasets | Byte-exact sidecars | Schema differences | Attribute differences outside exceptions | Strict |
+|---|---:|---:|---:|---:|---|
+| Bald Eagle p06 | 129/130 | 1/2 | 16 | 9 | fail |
+
+### Retained 6.6 comparison receipts
+
+The table gives the SHA-256 of each `compare.json` report. Each report identifies the pre-solve reference and checks the external inputs. The sidecar column counts identical `.bNN` and `.xGG` files. Schema differences count missing or extra datasets, structure, type encoding and storage discrepancies.
+
+| Plan | Comparison | Receipt SHA-256 |
+|---|---|---|
+| Bald Eagle p06 | Same compiled geometry | `37fc0cded9a03d01a0ff29896e2d8dc232f586b2af6bc9f1a90bc89ec4d881b5` |
+| Bald Eagle p18 | Same compiled geometry | `80225c6ee6ff2be3145aaade1ef4e0eec2d2a3812cbb562f6676a9ec11d805dd` |
+| Bald Eagle p19 | Same compiled geometry | `c1f52ae24fcaa019305130a7ec7603d9a0e68596a65105c804cf48dd2361f274` |
+| Chippewa p02 | Same compiled geometry | `0366f6324846d417b2529b98b75bb76f99604be08c4a6fe28c85ca5b834f4338` |
+| WA3 p01 | Same compiled geometry | `4f11db75bd62a1a202e62fe4e9793ce4d72a95b06c9a6a8661a12dc7ae12e0f8` |
+| WA5 p01 | Same compiled geometry | `a4ee87898b814ca188e533ee540c9a4bd0ce69bd3018fa570875704b9fd496c7` |
+| MIDG02 p01 | Same compiled geometry | `75e1697d0f5037575f29316dd507594655b6044b751af643a81e63cb43ac56f2` |
+| UPGU3 p01 | Same compiled geometry | `fcd0580e2b1e59585f79d804f8a161d5611e95b9291cc25d864f59480fda32cf` |
+| Bald Eagle p06 | Independent native geometry | `4569f7496a7ea982d235c89d72b6bbfa2e945be130499ac42b02bf2c3c4a34ab` |
+| Bald Eagle p18 | Independent native geometry | `91810b74d008c791b1de29a6a559ea4f16fe001227594d72bdedc5c6071f7b0b` |
+| Bald Eagle p19 | Independent native geometry | `9744eea8610bcf5ef31bc7cb3dbc69af19d4e104fcb24f77700d211f408e617a` |
+| Chippewa p02 | Independent native geometry | `a4efa9c1b95fbfc158f517283d33f23d181334de22b36fce89c9eef0cc35ef46` |
+| Bald Eagle p18 | Cold against original g11 | `be0f0e58879b9c85c9fc6aa2a9e8192e6e217aac2594cafba46114f2d8cae768` |
+| Bald Eagle p18 | Same original g11 | `d22ca7ef3c2496ffba4ef2844250fa237c417425113d89fa293fdb617db38868` |
+| Bald Eagle p06 | Same cold input | `50f83e6667bc1c53df8cade5575e182f138c67956bf9a479ab345fde2be35a15` |
+| Bald Eagle p18 | Same cold input | `06c0b3429df741e4efaa1f3c48ed8559b273ce3c0cf2f157d14b4a3d8a1eab15` |
+| Bald Eagle p19 | Same cold input | `1241d1895ac123567a5acf471066b4ecef4b4cdbe58c8a97fbeff3e7e73dbc06` |
+| Chippewa p02 | Same cold input | `790854a785bdadd495f401a5757cfa542630a6278b6ababbda0a5065883ca1c1` |
+| Bald Eagle p06 | Windows repeat | `37f6c20936aa9d61c857f753dcf0557083476749e15346c7abd8ebb44b76cdaa` |
+
+Bald Eagle used the breach-disabled test revisions. The p06 profile includes gridded
+DSS6 precipitation, p18 connects two 2D areas, and p19 combines storage with a 2D
+area. Chippewa p02 uses a four-hour hydraulic window with sediment transport disabled.
+The four cold builds obtained geometry from fast-preprocess. The independent chain used no pre-existing native plan HDF, sidecars or compiled geometry.
+The solver runs used local paths. See
+[known limits](known-gaps.md#hec-ras-66-legacy-model-support) for the distinction
+between payload equality and a complete bundle comparison.
+
+The CLI rejected labels for 6.3 and 6.4.1, a shortened 6.6 label, changes to plan
+and flow text, an unrecognized geometry producer marker, and a single binary64 step in a cell coordinate. All seven probes exited
+with code 3 without publishing a directory.
 
 ## Equivalence criteria
 
