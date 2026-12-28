@@ -5,7 +5,7 @@ name: Release (build a draft)
 # pack the documentation, so the asset that is tested must be the asset that ships:
 #
 #   1. A tag push (v*), or manual dispatch with an existing tag, builds a command-line archive and
-#      a wheel per platform on CLB's self-hosted runners, writes SHA256SUMS, and creates a draft
+#      a wheel per platform, writes SHA256SUMS, and creates a draft
 #      release (not a prerelease) holding exactly those files.
 #   2. A maintainer downloads the DRAFT's binaries and runs the equivalence rows on them
 #      (docs/validation.md, docs/releasing.md).
@@ -13,8 +13,8 @@ name: Release (build a draft)
 #      SHA-256 of SHA256SUMS. It downloads the draft's assets, checks every file, and only then
 #      publishes. It never rebuilds.
 #
-# Never runs on a pull request. Every job runs on CLB runners only; the Linux runner has no gh CLI,
-# so the release is created through the REST API by scripts/release_tool.py. There is no crates.io
+# Never runs on a pull request. Runners as in ci.yml; no Cargo cache is restored here.
+# The release is created through the REST API by scripts/release_tool.py. There is no crates.io
 # or PyPI job: this engine is not published to either registry.
 
 on:
@@ -38,7 +38,7 @@ jobs:
   version:
     name: tag and versions agree
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Linux, X64, clb-ci-linux]
+    runs-on: ${{ github.repository == 'gpt-cmdr/ras-commander-fast-precompute' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "clb-ci-linux"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -65,18 +65,20 @@ jobs:
     name: build (${{ matrix.platform }})
     needs: version
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ github.repository == 'gpt-cmdr/ras-commander-fast-precompute' && matrix.hosted || fromJSON(matrix.self_hosted) }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: windows-x86_64
-            runner: [self-hosted, Windows, X64, clb-ci-windows]
+            hosted: windows-latest
+            self_hosted: '["self-hosted", "Windows", "X64", "clb-ci-windows"]'
             target: x86_64-pc-windows-msvc
             suffix: .exe
           - platform: linux-x86_64
-            runner: [self-hosted, Linux, X64, clb-ci-linux]
+            hosted: ubuntu-latest
+            self_hosted: '["self-hosted", "Linux", "X64", "clb-ci-linux"]'
             target: x86_64-unknown-linux-gnu
             suffix: ''
     steps:
@@ -149,7 +151,7 @@ jobs:
     name: draft release and SHA256SUMS (publishes nothing)
     needs: build
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Linux, X64, clb-ci-linux]
+    runs-on: ${{ github.repository == 'gpt-cmdr/ras-commander-fast-precompute' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "clb-ci-linux"]') }}
     timeout-minutes: 20
     # Only this job can write to the repository.
     permissions:
