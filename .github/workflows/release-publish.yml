@@ -5,8 +5,8 @@ name: Release (verify and publish)
 # the equivalence rows on the draft's downloaded binaries (docs/releasing.md). The job downloads
 # the draft's assets, requires SHA256SUMS to hash to that value, requires every asset to match its
 # SHA256SUMS line and the draft to hold no other asset, and only then flips the draft to published.
-# Any difference fails the job and leaves the draft untouched. Runs on CLB's self-hosted runner
-# only; there is no registry publishing.
+# Any difference fails the job and leaves the draft untouched. Runner as in ci.yml;
+# there is no registry publishing.
 
 on:
   workflow_dispatch:
@@ -27,7 +27,7 @@ jobs:
   publish:
     name: verify the draft's assets and publish
     if: github.event_name == 'workflow_dispatch'
-    runs-on: [self-hosted, Linux, X64, clb-ci-linux]
+    runs-on: ${{ github.repository == 'gpt-cmdr/ras-commander-fast-precompute' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "clb-ci-linux"]') }}
     timeout-minutes: 20
     permissions:
       contents: write

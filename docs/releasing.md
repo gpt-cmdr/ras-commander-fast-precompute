@@ -13,7 +13,7 @@ and needs its own checks: run the replay on the draft's downloaded assets, not o
 ## 1. Build a draft
 
 Push a `v*` tag whose version matches `Cargo.toml` and `pyproject.toml`, or run the **Release (build
-a draft)** workflow with an existing tag. On CLB's self-hosted runners it builds, per platform, a
+a draft)** workflow with an existing tag. It builds, per platform, a
 command-line archive (`fast-precompute` and `fast-precompute-hdf-writer`, `.zip` on Windows,
 `.tar.gz` on Linux) and a binary wheel. The archive is built by `scripts/package-cli.sh`, the same
 script the wheel-smoke workflow runs on every pull request. It then writes `SHA256SUMS` and creates a
