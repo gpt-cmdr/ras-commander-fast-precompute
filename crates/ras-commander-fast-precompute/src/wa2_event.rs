@@ -94,7 +94,7 @@ pub(crate) fn append(
     }
 
     let unsteady = fs::read_to_string(&inputs.unsteady)?;
-    if matches!(profile.dss, same_area::DssRules::LegacyWa5) {
+    if matches!(profile.dss, same_area::DssRules::LegacyInlineFlows) {
         let mut count = 0;
         for block in unsteady.split("\nBoundary Location=").skip(1) {
             if value(block, "Flow Hydrograph").is_err() {
@@ -108,7 +108,7 @@ pub(crate) fn append(
                 .map(str::trim)
                 .collect::<Vec<_>>();
             let ["", "", "", "", "", bound_area, "", label] = location.as_slice() else {
-                return Err(invalid("expected WA5 2D flow boundary").into());
+                return Err(invalid("expected an inline 2D flow boundary").into());
             };
             if *bound_area != area
                 || value(block, "Interval")? != "1HOUR"
@@ -116,12 +116,12 @@ pub(crate) fn append(
                 || value(block, "Use Fixed Start Time")? != "False"
                 || value(block, "Is Critical Boundary")? != "False"
             {
-                return Err(invalid("unqualified WA5 hourly boundary").into());
+                return Err(invalid("unqualified inline hourly boundary").into());
             }
             let series = crate::read_series(block, "Flow Hydrograph")?;
             let n = usize::try_from(window.num_seconds())?.div_ceil(3600) + 1;
             if series.len() < n {
-                return Err(invalid("incomplete WA5 hydrograph").into());
+                return Err(invalid("incomplete inline hydrograph").into());
             }
             let rows: Vec<_> = series[..n]
                 .iter()
@@ -130,7 +130,7 @@ pub(crate) fn append(
                 .collect();
             let binding = bindings
                 .remove(*label)
-                .ok_or_else(|| invalid("WA5 boundary has no binding"))?;
+                .ok_or_else(|| invalid("inline flow boundary has no binding"))?;
             let mut attrs = binding_attrs(encoder, label, binding)?;
             attrs.extend([
                 encoder.string("2D Flow Area", &[area], false)?,
@@ -153,7 +153,9 @@ pub(crate) fn append(
             count += 1;
         }
         if count != 10 {
-            return Err(invalid("WA5 requires ten inline hydrographs").into());
+            return Err(
+                invalid("the inline-inflow profile requires ten inline hydrographs").into(),
+            );
         }
         flow_hydrographs = true;
     }
@@ -388,7 +390,7 @@ fn one_core_plan_text(plan: &str) -> R<()> {
 fn require_profile(sources: &ProjectSources, manifest: &Value, profile: &Profile) -> R<()> {
     if sources.plan_number != "01"
         || sources.geometry_number != "01"
-        || sources.project.file_name().and_then(|name| name.to_str()) != Some(profile.project_file)
+        || !profile.admits_project(&sources.project)
         || sources.unsteady.extension().and_then(|name| name.to_str()) != Some("u01")
         || !sources.english
         || sources.sediment_active

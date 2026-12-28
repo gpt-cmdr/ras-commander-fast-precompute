@@ -578,7 +578,7 @@ fn render(
         || sources.sediment_active
         || sources.plan_number != "01"
         || sources.geometry_number != "01"
-        || sources.project.file_name().and_then(|name| name.to_str()) != Some(profile.project_file)
+        || !profile.admits_project(&sources.project)
         || sources.unsteady.extension().and_then(|name| name.to_str()) != Some("u01")
     {
         return Err(invalid(&format!("expected {} p01/g01/u01", profile.name)).into());

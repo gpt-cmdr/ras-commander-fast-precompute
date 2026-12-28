@@ -638,7 +638,7 @@ pub(crate) fn compile(
             "MIDG02.prj" => crate::davis_sidecars::texas_66(sources, "Perimeter 1", 36, false)?,
             "UPGU3.prj" => crate::davis_sidecars::texas_66(sources, "UPGU3_2DArea", 3, true)?,
             _ => {
-                let profile = crate::same_area::legacy_profile(name)?;
+                let profile = crate::same_area::legacy_profile(&sources.project)?;
                 Sidecars {
                     boundary: crate::davis_sidecars::wa2_boundary(sources, &profile)?,
                     execution: crate::wa2_execution::compile_66(sources, &profile, schema, dir)?,

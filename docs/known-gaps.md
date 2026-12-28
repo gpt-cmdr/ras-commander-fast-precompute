@@ -21,9 +21,9 @@ remains is listed under [Open after 0.1.0](#open-after-010). Per-model status is
 - The Amite and Texas cases rely on existing mesh and connection records. Their
   results do not establish a regional workflow from a completely new mesh. A successful
   pre-solve comparison also does not establish solver parity. Same-area connections in
-  WA3 and WA5 still need explicit unqualified feature settings in fast-unsteady.
+  the two Amite projects still need explicit unqualified feature settings in fast-unsteady.
 - Use the default DSS-enabled build for Bald Eagle p06 and all four regional plans.
-  WA5's ten inflows are inline. Its inactive DSS paths are ignored, while its single
+  The second Amite project has ten inline inflows. Its inactive DSS paths are ignored, while its single
   active DSS6 rainfall source is required. The Texas profiles use DSS7 precipitation.
   UPGU3 also reads the active half-hourly DSS discharge in cubic feet per second.
   The Windows comparisons found eight one-ULP differences in the two cases' 10,183,452

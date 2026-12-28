@@ -134,7 +134,7 @@ fn boundary(
     // These two positional switches are pinned to the observed legacy
     // synthetic-reach layouts. Their field names remain unverified. The 7.0.1
     // same-area layout sets them; the 7.0.2 same-area capture clears them.
-    // The 6.6 WA3 capture clears both, and WA5 sets both.
+    // The 6.6 WA3 capture clears both, and the inline-inflow project sets both.
     let layout_switch = if set_switch { "       T" } else { "       F" };
     let froude = if wa2 {
         match value(plan, "UNET Froude Reduction")? {
@@ -750,7 +750,7 @@ pub(crate) fn wa2_boundary(sources: &ProjectSources, profile: &AreaProfile) -> R
         || sources.sediment_active
         || sources.plan_number != "01"
         || sources.geometry_number != "01"
-        || sources.project.file_name().and_then(|name| name.to_str()) != Some(profile.project_file)
+        || !profile.admits_project(&sources.project)
         || sources.unsteady.extension().and_then(|name| name.to_str()) != Some("u01")
     {
         return Err(invalid(&format!(
@@ -788,7 +788,7 @@ pub(crate) fn wa2_boundary(sources: &ProjectSources, profile: &AreaProfile) -> R
                 return Err(invalid("invalid normal depth").into());
             }
             normal_depths += 1;
-        } else if matches!(profile.dss, DssRules::LegacyWa5)
+        } else if matches!(profile.dss, DssRules::LegacyInlineFlows)
             && value(record, "Use DSS")? == "False"
             && value(record, "Flow Hydrograph")? == "300"
         {
@@ -805,7 +805,7 @@ pub(crate) fn wa2_boundary(sources: &ProjectSources, profile: &AreaProfile) -> R
     }
     let hydrographs_admitted = match profile.dss {
         DssRules::Fixed => hydrograph_count == 3,
-        DssRules::LegacyWa5 => hydrograph_count == 12 && inline_count == 10,
+        DssRules::LegacyInlineFlows => hydrograph_count == 12 && inline_count == 10,
         // The synthetic upstream boundary, a precipitation excess and an optional discharge.
         DssRules::AnyInterval => (2..=3).contains(&hydrograph_count),
     };
@@ -847,7 +847,7 @@ pub(crate) fn wa2_boundary(sources: &ProjectSources, profile: &AreaProfile) -> R
             wa2: true,
             banner: profile.release.banner(),
             set_switch: if profile.release == crate::same_area::Release::V66 {
-                matches!(profile.dss, DssRules::LegacyWa5)
+                matches!(profile.dss, DssRules::LegacyInlineFlows)
             } else {
                 profile.release.davis() == DavisRelease::V701
             },

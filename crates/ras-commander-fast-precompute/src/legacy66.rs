@@ -24,13 +24,7 @@ fn append(
         }
         #[cfg(feature = "dss")]
         "01" => {
-            let profile = crate::same_area::legacy_profile(
-                sources
-                    .project
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or(""),
-            )?;
+            let profile = crate::same_area::legacy_profile(&sources.project)?;
             crate::wa2_metadata::append(enc, schema, sources, &profile)?;
             crate::wa2_event::append(enc, schema, sources, &profile)?;
         }
@@ -192,7 +186,9 @@ fn append(
     crate::one_core::apply(
         enc,
         schema,
-        if sources.project.ends_with("Amite_WA3.prj") || sources.project.ends_with("WA5.prj") {
+        if sources.project.ends_with("Amite_WA3.prj")
+            || crate::same_area::is_inline_inflow_project(&sources.project)
+        {
             crate::one_core::CoreParameters::OneDimensional
         } else {
             crate::one_core::CoreParameters::Mesh
@@ -337,9 +333,11 @@ pub(crate) fn build(sources: &ProjectSources, writer: &Path, destination: &Path)
     let (key, regional_dss) = match (project, plan) {
         ("BaldEagleDamBrk.prj", "19" | "18" | "06") | ("Chippewa_2D.prj", "02") => (plan, None),
         ("Amite_WA3.prj", "01") => ("wa3", Some("Input_DSS/WA3_hms_output.dss")),
-        ("WA5.prj", "01") => ("wa5", Some("Input_DSS/1pct.dss")),
         ("MIDG02.prj", "01") => ("midg02", None),
         ("UPGU3.prj", "01") => ("upgu3", Some("DSS_Input/UPGU2.dss")),
+        (_, "01") if crate::same_area::is_inline_inflow_project(&sources.project) => {
+            ("amite-inline", Some("Input_DSS/1pct.dss"))
+        }
         _ => return Err(invalid("unqualified 6.6 project and plan").into()),
     };
     let pin = &pins[key];
@@ -351,7 +349,7 @@ pub(crate) fn build(sources: &ProjectSources, writer: &Path, destination: &Path)
         return Err(invalid(crate::DSS_BUILD_REQUIRED).into());
     }
     // Additional, active DSS series are not part of the gridded-rain
-    // inventory. WA5 uses inline inflows despite its inactive DSS paths.
+    // inventory. The inline-inflow project has inactive DSS paths.
     let dss_relative = regional_dss.map(Path::new);
     let root = sources
         .project
@@ -577,6 +575,21 @@ mod tests {
         }
         assert!(check_inputs(&json!({}), &pins["03"]).is_err());
     }
+    #[test]
+    fn inline_inflow_project_is_recognized_by_its_pinned_content() {
+        let pins: Value = serde_json::from_str(INPUTS).unwrap();
+        assert_eq!(
+            pins["amite-inline"]["inputs"]["project"],
+            crate::same_area::INLINE_INFLOW_PROJECT
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("Case.prj");
+        assert!(!crate::same_area::is_inline_inflow_project(&project));
+        fs::write(&project, "Proj Title=Another project\n").unwrap();
+        assert!(!crate::same_area::is_inline_inflow_project(&project));
+        assert!(crate::same_area::legacy_profile(&project).is_err());
+    }
+
     #[test]
     fn output_path_is_absolute_and_bound_to_the_source() {
         let name = "Case.prj";

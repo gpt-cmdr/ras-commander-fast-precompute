@@ -34,7 +34,7 @@ The two producers used the same compiled geometry. The fresh p18 mesh uses a sec
 | Bald Eagle p19 | 123/123 | 2/2 | 0 | 0 | pass |
 | Chippewa p02 | 90/90 | 2/2 | 0 | 0 | pass |
 | WA3 p01 | 109/109 | 2/2 | 0 | 0 | pass |
-| WA5 p01 | 124/124 | 2/2 | 0 | 0 | pass |
+| Second Amite project p01 | 124/124 | 2/2 | 0 | 0 | pass |
 | MIDG02 p01 | 158/160 | 2/2 | 0 | 0 | fail |
 | UPGU3 p01 | 125/127 | 2/2 | 0 | 0 | fail |
 
@@ -91,7 +91,7 @@ The table gives the SHA-256 of each `compare.json` report. Each report identifie
 | Bald Eagle p19 | Same compiled geometry | `c1f52ae24fcaa019305130a7ec7603d9a0e68596a65105c804cf48dd2361f274` |
 | Chippewa p02 | Same compiled geometry | `0366f6324846d417b2529b98b75bb76f99604be08c4a6fe28c85ca5b834f4338` |
 | WA3 p01 | Same compiled geometry | `4f11db75bd62a1a202e62fe4e9793ce4d72a95b06c9a6a8661a12dc7ae12e0f8` |
-| WA5 p01 | Same compiled geometry | `a4ee87898b814ca188e533ee540c9a4bd0ce69bd3018fa570875704b9fd496c7` |
+| Second Amite project p01 | Same compiled geometry | `a4ee87898b814ca188e533ee540c9a4bd0ce69bd3018fa570875704b9fd496c7` |
 | MIDG02 p01 | Same compiled geometry | `75e1697d0f5037575f29316dd507594655b6044b751af643a81e63cb43ac56f2` |
 | UPGU3 p01 | Same compiled geometry | `fcd0580e2b1e59585f79d804f8a161d5611e95b9291cc25d864f59480fda32cf` |
 | Bald Eagle p06 | Independent native geometry | `4569f7496a7ea982d235c89d72b6bbfa2e945be130499ac42b02bf2c3c4a34ab` |

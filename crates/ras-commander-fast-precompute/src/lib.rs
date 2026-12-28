@@ -1005,17 +1005,16 @@ pub fn run<I: IntoIterator<Item = std::ffi::OsString>>(args: I) -> R<()> {
         // Legacy geometry is a complete, fingerprinted input. Refuse
         // refresh substitutions and retain the 7.x stock routes unchanged.
         if geometry_refresh.is_none()
-            && matches!(
+            && (matches!(
                 project.file_name().and_then(|v| v.to_str()),
                 Some(
                     "BaldEagleDamBrk.prj"
                         | "Chippewa_2D.prj"
                         | "Amite_WA3.prj"
-                        | "WA5.prj"
                         | "MIDG02.prj"
                         | "UPGU3.prj"
                 )
-            )
+            ) || same_area::is_inline_inflow_project(project))
             && matches!(selected, "01" | "02" | "06" | "18" | "19")
             && let Ok(legacy) = source::resolve(project, selected)
             && legacy66::is_legacy(&legacy)?

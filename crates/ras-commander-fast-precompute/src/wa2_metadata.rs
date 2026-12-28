@@ -344,8 +344,8 @@ pub(crate) fn append(
         || sources.sediment_active
         || sources.plan_number != "01"
         || sources.geometry_number != "01"
-        || filename(&sources.project)? != profile.project_file
-        || filename(&sources.unsteady)? != profile.unsteady_file
+        || !profile.admits_project(&sources.project)
+        || !profile.admits_unsteady(&sources.project, &sources.unsteady)
     {
         return Err(invalid(&format!(
             "expected the {} p01/g01/u01 plan profile",

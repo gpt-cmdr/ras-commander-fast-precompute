@@ -61,7 +61,7 @@ fn boundary_inputs<'a>(unsteady: &'a str, root: &Path, rules: DssRules) -> R<Vec
                 return Err(invalid("boundary declares both flow and precipitation").into());
             }
         };
-        if matches!(rules, DssRules::LegacyWa5)
+        if matches!(rules, DssRules::LegacyInlineFlows)
             && kind == Kind::Flow
             && value(fields, "Use DSS")? == "False"
         {
@@ -109,7 +109,9 @@ fn boundary_inputs<'a>(unsteady: &'a str, root: &Path, rules: DssRules) -> R<Vec
             {
                 interval_seconds(interval)?
             }
-            DssRules::AnyInterval | DssRules::LegacyWa5 if c.eq_ignore_ascii_case(parameter) => {
+            DssRules::AnyInterval | DssRules::LegacyInlineFlows
+                if c.eq_ignore_ascii_case(parameter) =>
+            {
                 interval_seconds(e)?
             }
             _ => {
@@ -151,13 +153,13 @@ fn boundary_inputs<'a>(unsteady: &'a str, root: &Path, rules: DssRules) -> R<Vec
         .count();
     let discharge = inputs.len() - precipitation;
     let admitted = match rules {
-        DssRules::LegacyWa5 => precipitation == 1 && discharge == 0,
+        DssRules::LegacyInlineFlows => precipitation == 1 && discharge == 0,
         DssRules::Fixed => precipitation == 1 && discharge == 1,
         DssRules::AnyInterval => precipitation == 1 && discharge <= 1,
     };
     if !admitted || inputs.iter().any(|input| input.area != inputs[0].area) {
         return Err(invalid(match rules {
-            DssRules::LegacyWa5 => "expected one DSS precipitation-excess boundary",
+            DssRules::LegacyInlineFlows => "expected one DSS precipitation-excess boundary",
             DssRules::Fixed => "expected one discharge and one precipitation-excess boundary in the same flow area",
             DssRules::AnyInterval => "expected one precipitation-excess boundary and at most one discharge boundary in the same flow area",
         })

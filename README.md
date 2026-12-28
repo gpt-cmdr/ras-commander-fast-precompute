@@ -56,7 +56,7 @@ path. The producer reads inputs from the supplied project.
 
 Admission checks the release, named plan and geometry, source revisions and exported
 geometry content. This is a limited one-core 2D route. 6.3 and 6.4.1 are refused.
-Bald Eagle p06, p18 and p19, Chippewa p02, WA3 and WA5 passed strict pre-solve
+Bald Eagle p06, p18 and p19, Chippewa p02 and both Amite plans passed strict pre-solve
 comparison on matched geometry. MIDG02 and UPGU3 have **partial parity**. The two
 Texas plans differ in eight of 10,183,452 DSS7 precipitation weights across the two
 models, each by one float32 step. Both CLI reports flag this under
