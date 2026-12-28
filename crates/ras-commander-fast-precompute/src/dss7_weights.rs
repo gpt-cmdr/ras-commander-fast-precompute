@@ -1,4 +1,4 @@
-//! Exact cell and face interpolation for the qualified Upper Guadalupe DSS7 grid.
+//! Cell and face interpolation for the qualified Texas DSS7 grids.
 
 use crate::R;
 use crate::geometry_source::{cell_count, compound, error, trim_field};
@@ -40,6 +40,7 @@ struct Lambert {
     easting_m: f64,
     northing_m: f64,
     eccentricity: f64,
+    legacy_66: bool,
 }
 
 fn normalized_wkt_number(value: f64) -> R<f64> {
@@ -51,7 +52,7 @@ fn normalized_wkt_number(value: f64) -> R<f64> {
 }
 
 impl Lambert {
-    fn from_wkt(wkt: &str) -> R<Self> {
+    fn from_wkt(wkt: &str, legacy_66: bool) -> R<Self> {
         let (parameters, feet) = wkt
             .trim()
             .strip_prefix(SOURCE_WKT_PREFIX)
@@ -125,6 +126,7 @@ impl Lambert {
             easting_m: normalized_wkt_number(easting * feet)?,
             northing_m: normalized_wkt_number(northing * feet)?,
             eccentricity,
+            legacy_66,
         })
     }
 
@@ -132,7 +134,15 @@ impl Lambert {
         let inverse_axis = 1.0 / SEMIMAJOR_M;
         let x = (x * US_SURVEY_FOOT_M - self.easting_m) * inverse_axis;
         let y = self.origin_radius - (y * US_SURVEY_FOOT_M - self.northing_m) * inverse_axis;
-        let t = (x.hypot(y) / self.constant).powf(1.0 / self.exponent);
+        // The 6.6 projection uses a fused northing square and sum.
+        // Rounding the products independently can change the last bit of
+        // a bilinear weight, especially near raster-cell centers.
+        let radius = if self.legacy_66 {
+            y.mul_add(y, x * x).sqrt()
+        } else {
+            x.hypot(y)
+        };
+        let t = (radius / self.constant).powf(1.0 / self.exponent);
         let mut latitude = FRAC_PI_2 - 2.0 * t.atan();
         for _ in 0..15 {
             let esin = self.eccentricity * latitude.sin();
@@ -140,7 +150,14 @@ impl Lambert {
             let change = FRAC_PI_2 - 2.0 * (t * ratio).atan() - latitude;
             latitude += change;
             if change.abs() <= 1.0e-10 {
-                let longitude = x.atan2(y) / self.exponent + self.central_meridian;
+                // The Texas cone is in the positive northing half-plane.
+                // Preserve the legacy rounding of the quotient before atan.
+                let angle = if self.legacy_66 && y > 0.0 {
+                    (x / y).atan()
+                } else {
+                    x.atan2(y)
+                };
+                let longitude = angle / self.exponent + self.central_meridian;
                 return Ok([longitude.to_degrees(), latitude.to_degrees()]);
             }
         }
@@ -328,11 +345,11 @@ impl Weights {
     }
 }
 
-fn compile(geometry: &Path, layout: &Value) -> R<(String, Weights, Weights)> {
+fn compile(geometry: &Path, layout: &Value, legacy_66: bool) -> R<(String, Weights, Weights)> {
     let raster = Raster::from_layout(layout)?;
     let file = Hdf5File::open(geometry)?;
     let projection = file.root_group()?.attribute("Projection")?;
-    let projection = Lambert::from_wkt(trim_field(&projection.raw_data)?)?;
+    let projection = Lambert::from_wkt(trim_field(&projection.raw_data)?, legacy_66)?;
 
     let attrs = file.dataset(&format!("{AREAS}/Attributes"))?;
     if !matches!(attrs.shape(), [1]) {
@@ -370,7 +387,20 @@ fn compile(geometry: &Path, layout: &Value) -> R<(String, Weights, Weights)> {
 
 /// Write the source-derived arrays into a caller-owned prepublication directory.
 pub(crate) fn export(geometry: &Path, grid: &Value, destination: &Path) -> R<Value> {
-    let (area, cells, faces) = compile(geometry, grid)?;
+    export_for_release(geometry, grid, destination, false)
+}
+
+pub(crate) fn export_legacy66(geometry: &Path, grid: &Value, destination: &Path) -> R<Value> {
+    export_for_release(geometry, grid, destination, true)
+}
+
+fn export_for_release(
+    geometry: &Path,
+    grid: &Value,
+    destination: &Path,
+    legacy_66: bool,
+) -> R<Value> {
+    let (area, cells, faces) = compile(geometry, grid, legacy_66)?;
     Ok(json!({
         "area": area,
         "cell": cells.export(destination, "cell")?,

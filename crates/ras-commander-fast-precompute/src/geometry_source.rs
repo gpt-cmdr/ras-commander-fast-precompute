@@ -167,11 +167,22 @@ pub(crate) fn provenance_fingerprint(schema: &Value, directory: &Path) -> Result
     ))
 }
 
+/// The 6.6 writer stamps additional raster layers from the local source
+/// files. Keep every data byte, fill value, attribute type and shape bound.
+pub(crate) fn legacy66_fingerprint(schema: &Value, directory: &Path) -> Result<String> {
+    let normalized = normalize_schema(schema, directory, Timestamps::Legacy66, true)?;
+    Ok(format!(
+        "{:x}",
+        Sha256::digest(serde_json::to_vec(&normalized)?)
+    ))
+}
+
 enum Timestamps<'a> {
     Legacy(&'a [(&'a str, &'a str)]),
     BaldEagleG09,
     BaldEagleG12,
     Provenance,
+    Legacy66,
     Exact,
 }
 
@@ -219,6 +230,10 @@ fn normalize_schema(
                             bald_eagle_g12_geometry::is_observational_timestamp(
                                 &name, attr, directory,
                             )?
+                        }
+                        Timestamps::Legacy66 => {
+                            provenance_pin::is_masked_attribute(&name, attr, directory)?
+                                || crate::legacy66::layer_stamp(&name, attr, directory)?
                         }
                         Timestamps::Provenance => {
                             provenance_pin::is_masked_attribute(&name, attr, directory)?

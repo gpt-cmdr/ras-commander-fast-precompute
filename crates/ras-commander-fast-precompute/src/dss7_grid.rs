@@ -1,4 +1,4 @@
-//! Source DSS7 grid values for the Upper Guadalupe 7.0.1 qualification lane.
+//! Source DSS7 grid values for qualified precipitation events.
 
 use crate::{R, invalid, parse_dates, source, stage_publication};
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
@@ -33,19 +33,30 @@ fn dss_datetime(text: &str) -> R<NaiveDateTime> {
     Ok(date.and_time(NaiveTime::parse_from_str(clock, "%H%M")?))
 }
 
-pub(crate) fn build(
-    project: &Path,
-    plan: &str,
-    destination: &Path,
-    include_weights: bool,
-) -> R<()> {
-    let sources = source::resolve(project, plan)?;
-    if !sources.english || sources.sediment_active {
-        return Err(
-            invalid("DSS7 grid component requires English-unit unsteady hydraulics").into(),
-        );
+// 6.6 emits two right-edge timestamps before the first in-window interval.
+// Both rows are actual DSS data, including the row ending at the plan start.
+fn event_start(
+    start: NaiveDateTime,
+    cadence: chrono::Duration,
+    legacy_66: bool,
+) -> R<NaiveDateTime> {
+    if !legacy_66 {
+        return Ok(start);
     }
-    let inputs = sources.manifest()?;
+    if cadence <= chrono::Duration::zero() {
+        return Err(invalid("nonpositive DSS7 precipitation interval").into());
+    }
+    cadence
+        .checked_mul(2)
+        .and_then(|prior| start.checked_sub_signed(prior))
+        .ok_or_else(|| invalid("DSS7 antecedent interval overflow").into())
+}
+
+pub(crate) fn write_event(
+    sources: &source::ProjectSources,
+    output: &Path,
+    legacy_66: bool,
+) -> R<(RainSource, Value)> {
     let dss = sources
         .gridded_dss
         .as_ref()
@@ -57,6 +68,7 @@ pub(crate) fn build(
     let cadence = dss_datetime(representative_end)? - dss_datetime(representative_start)?;
     let ratio = selection.ratio.unwrap_or(1.0);
     let (start, end) = parse_dates(&fs::read_to_string(&sources.plan)?)?;
+    let start = event_start(start, cadence, legacy_66)?;
     let epoch = NaiveDate::from_ymd_opt(1899, 12, 31)
         .expect("valid HEC epoch")
         .and_time(NaiveTime::MIN);
@@ -86,6 +98,9 @@ pub(crate) fn build(
     let Some((first, _, _)) = intervals.first() else {
         return Err(invalid("no DSS7 intervals in the selected simulation").into());
     };
+    if legacy_66 && intervals.last().is_none_or(|(_, right, _)| *right != end) {
+        return Err(invalid("DSS7 precipitation does not cover the simulation end").into());
+    }
     if *first != start
         || intervals
             .windows(2)
@@ -96,9 +111,6 @@ pub(crate) fn build(
         );
     }
 
-    let (_lock, stage) = stage_publication(destination)?;
-    let output = stage.path().join("rain");
-    fs::create_dir(&output)?;
     let mut values = BufWriter::new(File::create(output.join("values.f32le"))?);
     let mut timestamps = BufWriter::new(File::create(output.join("timestamps.s22"))?);
     let mut layout = None;
@@ -161,21 +173,44 @@ pub(crate) fn build(
     // Close the handles before moving the output directory on Windows.
     drop(values);
     drop(timestamps);
-    let output_receipt = |name: &str| -> R<Value> {
-        let mut report = source::assessment(&output.join(name))?;
-        report["path"] = json!(name);
-        Ok(report)
-    };
-    let mut receipt = json!({
+    let receipt = json!({
         "scope":"DSS7 gridded rainfall payload and raster metadata",
         "intervals":intervals.len(),
         "first_start":first.to_string(),
         "last_end":intervals.last().ok_or_else(|| invalid("missing last interval"))?.1.to_string(),
         "last_pathname":intervals.last().ok_or_else(|| invalid("missing last interval"))?.2,
         "ratio":ratio,"interval_seconds":cadence.num_seconds(),"grid":layout,
-        "inputs":inputs,
-        "outputs":[output_receipt("values.f32le")?,output_receipt("timestamps.s22")?],
     });
+    Ok((selection, receipt))
+}
+
+pub(crate) fn build(
+    project: &Path,
+    plan: &str,
+    destination: &Path,
+    include_weights: bool,
+) -> R<()> {
+    let sources = source::resolve(project, plan)?;
+    if !sources.english || sources.sediment_active {
+        return Err(
+            invalid("DSS7 grid component requires English-unit unsteady hydraulics").into(),
+        );
+    }
+    let inputs = sources.manifest()?;
+    let (_lock, stage) = stage_publication(destination)?;
+    let output = stage.path().join("rain");
+    fs::create_dir(&output)?;
+    let (_, mut receipt) = write_event(&sources, &output, false)?;
+    let output_receipt = |name: &str| -> R<Value> {
+        let mut report = source::assessment(&output.join(name))?;
+        report["path"] = json!(name);
+        Ok(report)
+    };
+    receipt["inputs"] = inputs.clone();
+    receipt["outputs"] = json!([
+        output_receipt("values.f32le")?,
+        output_receipt("timestamps.s22")?
+    ]);
     if include_weights {
         let weight_dir = output.join("weights");
         fs::create_dir(&weight_dir)?;
@@ -209,6 +244,18 @@ pub(crate) fn build(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_66_reads_two_real_antecedent_intervals() {
+        let start = dss_datetime("01JAN2020:0006").unwrap();
+        let step = chrono::Duration::minutes(6);
+        assert_eq!(event_start(start, step, false).unwrap(), start);
+        assert_eq!(
+            event_start(start, step, true).unwrap(),
+            dss_datetime("31DEC2019:2354").unwrap()
+        );
+        assert!(event_start(start, chrono::Duration::zero(), true).is_err());
+    }
 
     #[test]
     fn normalizes_dss_end_of_day() {

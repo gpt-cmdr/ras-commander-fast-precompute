@@ -11,10 +11,13 @@
 //! itself documents what a qualification run must still show.
 
 use crate::{R, bald_eagle_sidecar::RELEASE, davis_hdf::DavisRelease, invalid};
+use sha2::{Digest, Sha256};
+use std::path::Path;
 
 /// HEC-RAS release that produced the carrier geometry HDF and that the bundle targets.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Release {
+    V66,
     V701,
     V702,
 }
@@ -23,6 +26,7 @@ impl Release {
     /// Banner and `File Version` text. The carrier version must start with this string.
     pub(crate) fn banner(self) -> &'static str {
         match self {
+            Self::V66 => "HEC-RAS 6.6 September 2024",
             Self::V701 => RELEASE,
             Self::V702 => "HEC-RAS 7.0.2 October 2026",
         }
@@ -30,7 +34,7 @@ impl Release {
 
     pub(crate) fn davis(self) -> DavisRelease {
         match self {
-            Self::V701 => DavisRelease::V701,
+            Self::V66 | Self::V701 => DavisRelease::V701,
             Self::V702 => DavisRelease::V702,
         }
     }
@@ -58,6 +62,8 @@ pub(crate) enum WeirForms {
 /// How DSS records are matched to boundary conditions.
 #[derive(Clone, Copy)]
 pub(crate) enum DssRules {
+    /// One DSS precipitation series and ten in-file hourly flow hydrographs.
+    LegacyInlineFlows,
     /// One discharge (`FLOW`, `1HOUR`) and one precipitation excess (`PRECIP-EXCESS`,
     /// `30MIN`) record: the qualified WA2 inventory.
     Fixed,
@@ -79,8 +85,9 @@ pub(crate) struct Profile {
     pub(crate) release: Release,
     /// Required area name, or `None` to take the single authored area as it is.
     pub(crate) area: Option<&'static str>,
-    pub(crate) project_file: &'static str,
-    pub(crate) unsteady_file: &'static str,
+    /// Project and unsteady file names, or `None` for the project that
+    /// [`is_inline_inflow_project`] recognizes by its content.
+    pub(crate) files: Option<(&'static str, &'static str)>,
     /// `(role, sha256)` pins for the authored text inputs.
     pub(crate) pins: [(&'static str, &'static str); 4],
     /// Fingerprint of the exported carrier schema and payload.
@@ -100,8 +107,7 @@ pub(crate) const WA2: Profile = Profile {
     name: "wa2-7.0.1-dss6",
     release: Release::V701,
     area: Some("WA2"),
-    project_file: "WA2.prj",
-    unsteady_file: "WA2.u01",
+    files: Some(("WA2.prj", "WA2.u01")),
     pins: [
         (
             "project",
@@ -135,8 +141,7 @@ pub(crate) const WA3: Profile = Profile {
     name: "wa3-7.0.2-dss6",
     release: Release::V702,
     area: None,
-    project_file: "Amite_WA3.prj",
-    unsteady_file: "Amite_WA3.u01",
+    files: Some(("Amite_WA3.prj", "Amite_WA3.u01")),
     pins: [
         (
             "project",
@@ -166,6 +171,59 @@ pub(crate) const WA3: Profile = Profile {
     roughness_slots: "71",
     pending: &[],
 };
+
+/// SHA-256 of the project file of the second qualified Amite project, which has
+/// ten in-file hourly inflows. legacy66_inputs.json pins its other inputs.
+pub(crate) const INLINE_INFLOW_PROJECT: &str =
+    "2b2b450535aaf7bd848e9db72391b2230a42c5f6de50de306fb78faca9049234";
+
+/// Whether `project` is the pinned inline-inflow project file, whatever its name.
+pub(crate) fn is_inline_inflow_project(project: &Path) -> bool {
+    std::fs::read(project)
+        .is_ok_and(|bytes| format!("{:x}", Sha256::digest(bytes)) == INLINE_INFLOW_PROJECT)
+}
+
+impl Profile {
+    pub(crate) fn admits_project(&self, project: &Path) -> bool {
+        match self.files {
+            Some((name, _)) => project.file_name().is_some_and(|file| file == name),
+            None => is_inline_inflow_project(project),
+        }
+    }
+
+    pub(crate) fn admits_unsteady(&self, project: &Path, unsteady: &Path) -> bool {
+        match self.files {
+            Some((_, name)) => unsteady.file_name().is_some_and(|file| file == name),
+            None => unsteady.file_name() == project.with_extension("u01").file_name(),
+        }
+    }
+}
+
+/// These routes use legacy66_inputs.json for the full text, forcing and geometry pins.
+pub(crate) fn legacy_profile(project: &Path) -> R<Profile> {
+    let profile = Profile {
+        release: Release::V66,
+        pins: [("", ""); 4],
+        geometry_fingerprint: "",
+        ..WA3
+    };
+    match project.file_name().and_then(|name| name.to_str()) {
+        Some("Amite_WA3.prj") => Ok(Profile {
+            name: "wa3-6.6-dss6",
+            normal_depths: Some(12),
+            ..profile
+        }),
+        _ if is_inline_inflow_project(project) => Ok(Profile {
+            name: "amite-inline-6.6-dss6",
+            files: None,
+            roughness_slots: "11",
+            normal_depths: Some(4),
+            dss: DssRules::LegacyInlineFlows,
+            ..profile
+        }),
+        _ => Err(invalid("unqualified 6.6 same-area project").into()),
+    }
+}
 
 /// Connection-count derived sizes in the execution header.
 pub(crate) struct Sizes {

@@ -23,7 +23,7 @@ fn records<'a>(text: &'a str, key: &'a str) -> impl Iterator<Item = &'a str> {
         .filter_map(move |(name, data)| (name.trim() == key).then_some(data.trim()))
 }
 
-fn connection(geometry: &str) -> R<(&str, [&str; 2], &str)> {
+pub(crate) fn connection(geometry: &str) -> R<(&str, [&str; 2], &str)> {
     let mut areas = Vec::new();
     for area in geometry.split("\nStorage Area=").skip(1) {
         if value(area, "Storage Area Is2D")? != "-1" {
@@ -265,7 +265,7 @@ fn reach_connections(
     ))
 }
 
-fn boundary_arrays(
+pub(crate) fn boundary_arrays(
     encoder: &mut Encoder<'_>,
     plan: &str,
     flow: &str,

@@ -33,9 +33,39 @@ fast-precompute build Project.p01 --out NEW_DIR    # writes the bundle atomicall
 See the [documentation site](https://rascommander.info/fastprecompute/) and
 [docs/usage.md](docs/usage.md) for options, report schemas and exit codes.
 
+## HEC-RAS 6.6 Legacy Model Support
+
+The 6.6 route reads a geometry labelled `HEC-RAS 6.6 September 2024`, an English-unit
+project, the plan and unsteady flow text, and any active DSS dependencies. Use the
+one-core revisions listed in [validation](docs/validation.md#hec-ras-66-legacy-model-support).
+The project must contain a complete `.gNN.hdf`. The qualified cold outputs from
+[fast-preprocess](https://github.com/gpt-cmdr/ras-commander-fast-preprocess)
+can supply that geometry. No pre-existing temporary plan HDF or solver sidecar is needed.
+
+```text
+fast-precompute capabilities path/to/BaldEagleDamBrk.p19 --cores 1
+fast-precompute build path/to/BaldEagleDamBrk.p19 --cores 1 --out new-bundle
+```
+
+The bundle contains `.pNN.tmp.hdf`, `.bNN`, `.xGG`, the plan text, required DSS files
+and a build receipt. The destination must be outside the project. The runtime path
+embedded in the boundary file defaults to the absolute project path on Windows. When
+targeting a separate Windows runtime, set `FAST_PRECOMPUTE_66_PROJECT_FILENAME` to its
+absolute Windows `.prj` path with the same basename. This selects only a serialized
+path. The producer reads inputs from the supplied project.
+
+Admission checks the release, named plan and geometry, source revisions and exported
+geometry content. This is a limited one-core 2D route. 6.3 and 6.4.1 are refused.
+Bald Eagle p06, p18 and p19, Chippewa p02 and both Amite plans passed strict pre-solve
+comparison on matched geometry. MIDG02 and UPGU3 have **partial parity**. The two
+Texas plans differ in eight of 10,183,452 DSS7 precipitation weights across the two
+models, each by one float32 step. Both CLI reports flag this under
+`geometry_route.admission.validation_limit`. A successful build does not qualify a
+downstream solve.
+
 ## What is qualified
 
-A plan is supported only when its project, plan number and every fingerprinted input revision match
+In the 7.x release table below, a plan is supported only when its project, plan number and every fingerprinted input revision match
 a qualified profile, and its compiled geometry cache (`.gNN.hdf`) is the qualified, native-refreshed
 cache. "Bitwise" means every compared HDF dataset, attribute, encoding and layout matched a strict
 native pre-solve handoff, and both sidecars were byte-identical, apart from three documented
@@ -88,14 +118,13 @@ executables. Gaps are listed in [docs/known-gaps.md](docs/known-gaps.md).
 
 ## How rules were established
 
-Rules come from three kinds of source, and each is marked as such.
+Each rule group is listed with what confirms it.
 
-- **Inspection of HEC-RAS program files.** Some rules were identified by inspecting HEC-RAS program files, then checked against HEC-RAS results. This applies to
-  one rule group only: the 2D diffusion-wave eddy-viscosity rule. The `None` and `0.0` values it writes are
+- **2D diffusion-wave eddy viscosity.** The `None` and `0.0` values this rule writes are
   confirmed by two HEC-RAS comparisons (WA2 `54decaff…`, WA3 `46ecd8bb…`). Its 6.x form, and the claim
   that the solver ignores the plan-text eddy values, have no HEC-RAS comparison and are **assumptions**.
 - **Native HEC-RAS 7.0.2 outputs**, from pre-solve handoffs captured by stopping the run and from
-  completed runs, not from inspection: the WA3 crest end rule, the roughness slot count (71), the host
+  completed runs: the WA3 crest end rule, the roughness slot count (71), the host
   core clamp, the edit-stamp clamp and the gate-curve layouts. The crest end rule and slot 71 are
   single-capture constants and are **assumptions**.
 - **No recorded origin:** the Bald Eagle p06 quadrilateral weight inversion has no recorded origin. It is

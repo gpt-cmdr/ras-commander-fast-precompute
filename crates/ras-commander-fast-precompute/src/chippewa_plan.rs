@@ -213,7 +213,7 @@ fn binding(schema: &Value, root: &Path, line: i32, name: &str) -> R<Bindings> {
     Ok(out)
 }
 
-fn emit_series(
+pub(crate) fn emit_series(
     encoder: &mut Encoder<'_>,
     schema: &Value,
     flow: &str,
@@ -228,7 +228,8 @@ fn emit_series(
     };
     let block = boundary(flow, name)?;
     let source = read_series(block, label)?;
-    let count = usize::try_from((end - start).num_days() + 1)?;
+    // Include the daily value bracketing the end of a sub-day simulation.
+    let count = usize::try_from((end - start).num_seconds())?.div_ceil(86_400) + 1;
     if !matches!(count, 2 | 35) || source.len() != 35 {
         return Err(invalid("unsupported Chippewa hydrograph span").into());
     }

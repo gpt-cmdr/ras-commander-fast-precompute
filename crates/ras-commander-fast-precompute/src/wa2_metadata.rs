@@ -1,7 +1,9 @@
 //! Plan and root metadata for the same-area p01 pre-solve profiles.
 
 use crate::{
-    Encoder, R, group, invalid, parse_dates,
+    Encoder, R,
+    geometry_source::FAST_PREPROCESS_PRODUCER,
+    group, invalid, parse_dates,
     same_area::{self, Profile, Release},
     source::ProjectSources,
     value,
@@ -342,8 +344,8 @@ pub(crate) fn append(
         || sources.sediment_active
         || sources.plan_number != "01"
         || sources.geometry_number != "01"
-        || filename(&sources.project)? != profile.project_file
-        || filename(&sources.unsteady)? != profile.unsteady_file
+        || !profile.admits_project(&sources.project)
+        || !profile.admits_unsteady(&sources.project, &sources.unsteady)
     {
         return Err(invalid(&format!(
             "expected the {} p01/g01/u01 plan profile",
@@ -406,23 +408,13 @@ pub(crate) fn append(
         .iter_mut()
         .find(|item| item["name"] == "/")
         .ok_or_else(|| invalid("missing HDF root group"))?;
-    // The 7.0.2 handoff keeps the carrier's projection on the root group.
-    let projection = match profile.release {
-        Release::V701 => None,
-        Release::V702 => Some(
-            root["attrs"]
-                .as_array()
-                .and_then(|attrs| attrs.iter().find(|attr| attr["name"] == "Projection"))
-                .cloned()
-                .ok_or_else(|| invalid("the 7.0.2 carrier has no projection attribute"))?,
-        ),
-    };
+    let kept = carrier_root_attrs(profile.release, root)?;
     let mut root_attrs = vec![
         enc.string("File Type", &["HEC-RAS Results"], false)?,
         enc.string("File Version", &[profile.release.banner()], false)?,
         enc.string("Units System", &["US Customary"], false)?,
     ];
-    root_attrs.extend(projection);
+    root_attrs.extend(kept);
     *root = group("/", root_attrs);
     groups.extend([
         group("/Event Conditions", event),
@@ -433,10 +425,56 @@ pub(crate) fn append(
     Ok(turbulence)
 }
 
+/// Attributes of the carrier's root group that the plan keeps. The 6.6 and 7.0.2
+/// handoffs keep the projection, and 6.6 also keeps the fast-preprocess producer
+/// marker, which admission has already verified.
+fn carrier_root_attrs(release: Release, root: &Value) -> R<Vec<Value>> {
+    let names: &[&str] = match release {
+        Release::V66 => &["Projection", FAST_PREPROCESS_PRODUCER],
+        Release::V701 => &[],
+        Release::V702 => &["Projection"],
+    };
+    let kept: Vec<Value> = names
+        .iter()
+        .filter_map(|name| {
+            let attrs = root["attrs"].as_array()?;
+            attrs.iter().find(|attr| attr["name"] == *name).cloned()
+        })
+        .collect();
+    if release == Release::V702 && kept.is_empty() {
+        return Err(invalid("the 7.0.2 carrier has no projection attribute").into());
+    }
+    Ok(kept)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::F32;
+
+    #[test]
+    fn only_the_66_plan_keeps_the_producer_marker() {
+        let root = json!({"name":"/","attrs":[
+            {"name":"File Type"},
+            {"name":FAST_PREPROCESS_PRODUCER},
+            {"name":"Projection"},
+        ]});
+        let names = |release| -> Vec<String> {
+            let kept = carrier_root_attrs(release, &root).unwrap();
+            let name = |attr: &Value| attr["name"].as_str().unwrap().to_owned();
+            kept.iter().map(name).collect()
+        };
+        assert_eq!(
+            names(Release::V66),
+            ["Projection", FAST_PREPROCESS_PRODUCER]
+        );
+        assert!(names(Release::V701).is_empty());
+        assert_eq!(names(Release::V702), ["Projection"]);
+        // A native geometry has no marker, and a 6.6 one may lack a projection.
+        let bare = json!({"name":"/","attrs":[]});
+        assert!(carrier_root_attrs(Release::V66, &bare).unwrap().is_empty());
+        assert!(carrier_root_attrs(Release::V702, &bare).is_err());
+    }
 
     #[test]
     fn named_and_unnamed_two_d_settings_both_select_the_single_area() {

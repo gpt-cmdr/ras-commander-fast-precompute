@@ -220,7 +220,7 @@ fn validate_nodes(file: &Hdf5File, area: &str, names: &[&str]) -> R<()> {
 fn formatter(release: Release) -> fn(f32) -> R<String> {
     match release {
         Release::V701 => station_text,
-        Release::V702 => station_text_702,
+        Release::V66 | Release::V702 => station_text_702,
     }
 }
 
@@ -256,6 +256,39 @@ fn crest_stations(connection: &Connection<'_>) -> R<Vec<f32>> {
         return Err(invalid("unsupported crest clipping limits").into());
     }
     Ok(stations)
+}
+
+/// The legacy same-area decks retain the source crest, extending it to
+/// the mesh on either end. The two nearly coincident positive starts
+/// replace the authored zero instead of introducing a duplicate knot.
+/// The observed end-extension threshold is bracketed by 0.0000342 and
+/// 0.0001172 ft. Limit this rule to the qualified, pinned 6.6 profiles.
+fn crest_rows_66(connection: &Connection<'_>, start: f32, end: f32) -> R<Vec<[String; 2]>> {
+    let stations = crest_stations(connection)?;
+    let n = stations.len();
+    let last = connection.crest[n - 1][0].parse::<f64>()?;
+    // Compare to the original decimal. Narrowing the authored last station
+    // to f32 first loses the small extension in a long crest.
+    let gap = f64::from(end) - last;
+    if stations[0] != 0. || start > 1e-6 || gap < -1e-4 || !start.is_finite() || !gap.is_finite() {
+        return Err(invalid("unsupported legacy crest clipping limits").into());
+    }
+    let mut rows = Vec::with_capacity(n + 2);
+    if start != 0. {
+        rows.push([station_text_702(start)?, connection.crest[0][1].to_owned()]);
+    }
+    rows.extend(
+        connection.crest[usize::from(start > 0.)..]
+            .iter()
+            .map(|r| [r[0].to_owned(), r[1].to_owned()]),
+    );
+    if gap > 1e-4 {
+        rows.push([
+            station_text_702(end)?,
+            connection.crest[n - 1][1].to_owned(),
+        ]);
+    }
+    Ok(rows)
 }
 
 /// Crest rows of a 7.0.2 connection, extended or clipped to the compiled weir range.
@@ -337,6 +370,7 @@ fn write_connection(
     let end = head.last().unwrap().station;
     let crest = match release {
         Release::V701 => crest_rows_701(connection, start, end)?,
+        Release::V66 => crest_rows_66(connection, start, end)?,
         Release::V702 => crest_rows_702(connection, start, end)?,
     };
 
@@ -435,7 +469,7 @@ fn write_header(
         sizes.connections.to_string(),
     );
     let (first, last, placements) = (first.as_str(), last.as_str(), placements.as_str());
-    let v701 = profile.release == Release::V701;
+    let v701 = matches!(profile.release, Release::V66 | Release::V701);
     line(out, profile.release.banner());
     line(out, "Section - Arrays Sizes");
     line(out, &format!("{short:<64}"));
@@ -535,12 +569,16 @@ fn write_header(
 }
 
 /// Validate the sources and render the execution sidecar, without the capture gate.
-fn render(sources: &ProjectSources, profile: &Profile) -> R<Vec<u8>> {
+fn render(
+    sources: &ProjectSources,
+    profile: &Profile,
+    legacy: Option<(&serde_json::Value, &std::path::Path)>,
+) -> R<Vec<u8>> {
     if !sources.english
         || sources.sediment_active
         || sources.plan_number != "01"
         || sources.geometry_number != "01"
-        || sources.project.file_name().and_then(|name| name.to_str()) != Some(profile.project_file)
+        || !profile.admits_project(&sources.project)
         || sources.unsteady.extension().and_then(|name| name.to_str()) != Some("u01")
     {
         return Err(invalid(&format!("expected {} p01/g01/u01", profile.name)).into());
@@ -592,7 +630,14 @@ fn render(sources: &ProjectSources, profile: &Profile) -> R<Vec<u8>> {
     }
     let names: Vec<_> = structures.iter().map(|item| item.name).collect();
     validate_nodes(&file, &area, &names)?;
-    let bindings = geometry_bindings(&file, structures.len())?;
+    let bindings = match (profile.release, legacy) {
+        (Release::V66, Some((schema, dir))) => {
+            let sizes = structures.iter().map(|s| s.crest.len()).collect::<Vec<_>>();
+            crate::legacy66_sidecars::regional_bindings(schema, dir, &area, &sizes)?
+        }
+        (Release::V701 | Release::V702, None) => geometry_bindings(&file, structures.len())?,
+        _ => return Err(invalid("wrong weir binding source for release").into()),
+    };
     let cells = adjacent_cells(&file, &area)?;
     let profile_pairs: usize = structures
         .iter()
@@ -621,14 +666,25 @@ fn render(sources: &ProjectSources, profile: &Profile) -> R<Vec<u8>> {
         write_connection(&mut out, structure, points, &cells, profile.release)?;
     }
     match profile.release {
-        Release::V701 => append_synthetic_execution_tail(&mut out),
+        Release::V66 | Release::V701 => append_synthetic_execution_tail(&mut out),
         Release::V702 => append_g01_702_execution_tail(&mut out),
     }
     Ok(out.into_bytes())
 }
 
+pub(crate) fn compile_66(
+    sources: &ProjectSources,
+    profile: &Profile,
+    schema: &serde_json::Value,
+    dir: &std::path::Path,
+) -> R<Vec<u8>> {
+    let bytes = render(sources, profile, Some((schema, dir)))?;
+    same_area::refuse_pending(profile)?;
+    Ok(bytes)
+}
+
 pub(crate) fn compile(sources: &ProjectSources, profile: &Profile) -> R<Vec<u8>> {
-    let bytes = render(sources, profile)?;
+    let bytes = render(sources, profile, None)?;
     // Unresolved capture facts refuse only after every other check has passed.
     same_area::refuse_pending(profile)?;
     Ok(bytes)
@@ -828,6 +884,36 @@ mod tests {
         rows.iter()
             .map(|row| [row[0].to_owned(), row[1].to_owned()])
             .collect()
+    }
+
+    #[test]
+    fn release_66_clips_only_nearly_coincident_starts() -> R<()> {
+        let connection = crest(&[["0", "1"], ["5", "2"], ["9", "3"]]);
+        let near = 4.74e-10;
+        let rows = crest_rows_66(&connection, near, 9.)?;
+        assert_eq!(rows, pairs(&[["4.74E-10", "1"], ["5", "2"], ["9", "3"]]));
+        assert!(crest_rows_66(&connection, 1., 9.).is_err());
+        assert!(crest_rows_66(&connection, 0., 8.).is_err());
+        assert!(crest_rows_66(&connection, f32::NAN, 9.).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn release_66_extends_from_the_authored_decimal_station() -> R<()> {
+        let connection = crest(&[["0", "1"], ["2000", "2"], ["3012.37", "3"]]);
+        let end = "3012.37".parse()?;
+        let rows = crest_rows_66(&connection, -1., end)?;
+        assert_eq!(
+            rows,
+            pairs(&[
+                ["-1", "1"],
+                ["0", "1"],
+                ["2000", "2"],
+                ["3012.37", "3"],
+                ["3012.37", "3"]
+            ])
+        );
+        Ok(())
     }
 
     #[test]

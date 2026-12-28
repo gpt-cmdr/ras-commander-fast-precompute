@@ -277,6 +277,16 @@ pub(crate) fn append_plan_with_output_interval(
     output_interval: &str,
 ) -> R<()> {
     let project = fs::read_to_string(&sources.project)?;
+    append_plan_text(enc, schema, sources, output_interval, &project)
+}
+
+pub(crate) fn append_plan_text(
+    enc: &mut Encoder<'_>,
+    schema: &mut Value,
+    sources: &ProjectSources,
+    output_interval: &str,
+    project: &str,
+) -> R<()> {
     let plan = fs::read_to_string(&sources.plan)?;
     let geometry = fs::read_to_string(&sources.geometry)?;
     let flow = fs::read_to_string(&sources.unsteady)?;
@@ -286,7 +296,7 @@ pub(crate) fn append_plan_with_output_interval(
     let window = format!("{start_label} to {end_label}");
     let title = value(&plan, "Plan Title")?;
     let info = [
-        ("Project Title", value(&project, "Proj Title")?),
+        ("Project Title", value(project, "Proj Title")?),
         (
             "Project Filename",
             sources

@@ -143,7 +143,7 @@ fn read_i32(bytes: &[u8], offset: usize) -> i32 {
     i32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
 }
 
-fn adjacent_cells(schema: &Value, directory: &Path) -> R<AdjacentCells> {
+pub(crate) fn adjacent_cells(schema: &Value, directory: &Path) -> R<AdjacentCells> {
     let endpoints = source_payload(
         schema,
         directory,
@@ -680,13 +680,28 @@ pub(crate) fn compile(
     release: Release,
     layout: Layout,
 ) -> R<Vec<u8>> {
+    let bindings = read_weir_points(schema, directory, layout.connections().len(), layout)?;
+    let cells = adjacent_cells(schema, directory)?;
+    compile_bound(plan, geometry, release, layout, bindings, &cells)
+}
+
+/// Emit from geometry-derived bindings when the HDF layout does not store a weir table.
+pub(crate) fn compile_bound(
+    plan: &str,
+    geometry: &str,
+    release: Release,
+    layout: Layout,
+    bindings: Vec<[Vec<WeirPoint>; 2]>,
+    cells: &AdjacentCells,
+) -> R<Vec<u8>> {
     let short_id = value(plan, "Short Identifier")?;
     if short_id.is_empty() || short_id.len() > 64 || !short_id.is_ascii() {
         return Err(invalid("unsupported g01 short identifier").into());
     }
     let names = layout.connections();
-    let bindings = read_weir_points(schema, directory, names.len(), layout)?;
-    let cells = adjacent_cells(schema, directory)?;
+    if bindings.len() != names.len() {
+        return Err(invalid("unexpected number of connection bindings").into());
+    }
     let mut connections = geometry.split("\nConnection=").skip(1);
     let mut out = String::new();
     bald_eagle_sidecar::line(&mut out, release.banner());
@@ -706,7 +721,7 @@ pub(crate) fn compile(
         if actual_name.trim() != name {
             return Err(invalid("unexpected g01 compiled connection order").into());
         }
-        write_connection(&mut out, name, block, &points, &cells, layout)?;
+        write_connection(&mut out, name, block, &points, cells, layout)?;
     }
     if connections.next().is_some() {
         return Err(invalid("unexpected additional g01 connection").into());
