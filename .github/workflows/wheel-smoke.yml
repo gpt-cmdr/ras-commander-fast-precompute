@@ -1,11 +1,11 @@
 name: Wheel smoke test
 
-# Builds the binary wheel with maturin on both CLB self-hosted runners, installs it into a fresh
+# Builds the binary wheel with maturin on Windows and Linux, installs it into a fresh
 # virtual environment and runs the installed command-line tool. The wheel steps are the ones in
 # release.yml (Windows Rustup isolation; Linux manylinux_2_28 through zig), so a release wheel
 # problem shows on the pull request instead of at the tag. It also builds the command-line archive
 # with scripts/package-cli.sh, the script release.yml runs, and uploads the wheel and the archive
-# as workflow artifacts. CLB runners only; there is no GitHub-hosted runner. Every job is gated on
+# as workflow artifacts. Runners as in ci.yml. Every job is gated on
 # the pull request head living in this repository (never pull_request_target); a maintainer re-runs
 # a fork's change from a branch in this repository. The repository setting "Require approval for all
 # outside collaborators" must also be on; a maintainer sets it, not CI.
@@ -30,17 +30,19 @@ jobs:
   wheel:
     name: wheel (${{ matrix.platform }})
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ github.repository == 'gpt-cmdr/ras-commander-fast-precompute' && matrix.hosted || fromJSON(matrix.self_hosted) }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: windows-x86_64
-            runner: [self-hosted, Windows, X64, clb-ci-windows]
+            hosted: windows-latest
+            self_hosted: '["self-hosted", "Windows", "X64", "clb-ci-windows"]'
             target: x86_64-pc-windows-msvc
           - platform: linux-x86_64
-            runner: [self-hosted, Linux, X64, clb-ci-linux]
+            hosted: ubuntu-latest
+            self_hosted: '["self-hosted", "Linux", "X64", "clb-ci-linux"]'
             target: x86_64-unknown-linux-gnu
     steps:
       - uses: actions/checkout@v5
@@ -71,14 +73,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: python scripts/windows-repro-flags.py >> "$GITHUB_ENV"
-      - name: Build cache
-        uses: actions/cache@v4
+      - uses: Swatinem/rust-cache@v2
         with:
-          path: target
-          key: wheel-${{ matrix.platform }}-1.99.1-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('crates/**/*.rs', 'crates/**/*.json') }}
-          restore-keys: |
-            wheel-${{ matrix.platform }}-1.99.1-${{ hashFiles('Cargo.lock') }}-
-            wheel-${{ matrix.platform }}-1.99.1-
+          cache-bin: "false"
+          key: ${{ matrix.platform }}
       - name: Command-line archive (as release.yml builds it)
         shell: bash
         run: |
