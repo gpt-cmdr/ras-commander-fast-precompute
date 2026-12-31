@@ -1,0 +1,1415 @@
+//! The general route on an invented rectangular mesh. No HEC-RAS file is involved.
+//!
+//! The model is an 8 by 6 grid of 10-foot cells with an inflow on the west side, an outlet on
+//! the east side and an internal inflow across the middle. Its tables are generated here, so a
+//! test can break one relation at a time.
+
+use super::{
+    Release,
+    boundaries::Faces,
+    compiled::{Compiled, NODES},
+    decks, emit,
+    flow::{Flow, Forcing},
+    geometry_text, plan,
+    text::Document,
+};
+use crate::{Encoder, F32, I32, R, group};
+use serde_json::{Value, json};
+use std::{collections::BTreeMap, fs, path::Path};
+
+const NX: usize = 8;
+const NY: usize = 6;
+const AREA: &str = "/Geometry/2D Flow Areas/Demo Area";
+const LINES: &str = "/Geometry/Boundary Condition Lines";
+const REGIONS: &str = "/Geometry/Land Cover (Manning's n)";
+const U8: &str = "0300100000000100000000000800";
+const F64: &str = "030011203f000800000000004000340b0034ff030000";
+const FACE_ROW: &str = "BC Line ID:i4,Face Index:i4,FP Start Index:i4,FP End Index:i4,\
+                        Station Start:f4,Station End:f4";
+const RING: [[f64; 2]; 5] = [[0., 0.], [80., 0.], [80., 60.], [0., 60.], [0., 0.]];
+const WEST: [[f64; 2]; 2] = [[-2., 15.], [-2., 45.]];
+const EAST: [[f64; 2]; 2] = [[82., 15.], [82., 45.]];
+const MIDDLE: [[f64; 2]; 2] = [[22., 32.], [58., 32.]];
+const BREAK: [[f64; 2]; 2] = [[10., 50.], [70., 50.]];
+
+#[derive(Clone, Debug)]
+enum Cell {
+    N(f64),
+    S(&'static str),
+}
+use Cell::{N, S};
+
+/// A dataset: a scalar type with a column count (0 for a vector), or named fields.
+#[derive(Clone)]
+struct Table {
+    kind: &'static str,
+    columns: usize,
+    cells: Vec<Cell>,
+}
+
+#[derive(Clone)]
+struct Model {
+    release: Release,
+    plan: String,
+    flow: String,
+    geometry: String,
+    tables: BTreeMap<String, Table>,
+    /// Group attributes: type and values.
+    attrs: BTreeMap<String, BTreeMap<String, Table>>,
+}
+
+fn numbers<T: Copy + Into<f64>>(values: &[T]) -> Vec<Cell> {
+    values.iter().map(|v| N((*v).into())).collect()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Datatype message without the header, and the width.
+fn scalar(kind: &str) -> (String, usize) {
+    match kind {
+        "i4" => (I32[4..].to_owned(), 4),
+        "f4" => (F32[4..].to_owned(), 4),
+        "f8" => (F64[4..].to_owned(), 8),
+        "u1" => (U8[4..].to_owned(), 1),
+        _ => ("1300000020000000".to_owned(), 32),
+    }
+}
+
+impl Table {
+    fn field(&self) -> (String, usize, Option<Vec<usize>>, Vec<u8>) {
+        let mut kinds = vec![self.kind];
+        let (mut dtype, mut size) = scalar(self.kind);
+        let mut shape = match self.columns {
+            0 => vec![self.cells.len()],
+            n => vec![self.cells.len() / n, n],
+        };
+        if self.kind.contains(':') {
+            let fields: Vec<_> = self
+                .kind
+                .split(',')
+                .map(|f| f.rsplit_once(':').unwrap())
+                .collect();
+            kinds = fields.iter().map(|(_, kind)| *kind).collect();
+            size = 0;
+            let mut members = String::new();
+            for (name, kind) in &fields {
+                let (member, width) = scalar(kind);
+                members += &format!("{}00{:02x}{member}", hex(name.as_bytes()), size);
+                size += width;
+            }
+            let count = hex(&(fields.len() as u16).to_le_bytes());
+            dtype = format!("36{count}00{}{members}", hex(&(size as u32).to_le_bytes()));
+            shape = vec![self.cells.len() / fields.len()];
+        }
+        let mut raw = Vec::new();
+        for (cell, kind) in self.cells.iter().zip(kinds.iter().cycle()) {
+            match (cell, *kind) {
+                (N(v), "i4") => raw.extend((*v as i32).to_le_bytes()),
+                (N(v), "f4") => raw.extend((*v as f32).to_le_bytes()),
+                (N(v), "f8") => raw.extend(v.to_le_bytes()),
+                (N(v), _) => raw.push(*v as u8),
+                (S(text), _) => {
+                    raw.extend(text.bytes());
+                    raw.resize(raw.len() + 32 - text.len(), 0);
+                }
+            }
+        }
+        (format!("0300{dtype}"), size, Some(shape), raw)
+    }
+}
+
+/// `KEY=count` and 16-character coordinates.
+fn coordinates(key: &str, points: &[[f64; 2]], per_row: usize) -> String {
+    let mut text = format!("{key}= {} \r\n", points.len());
+    for row in points.chunks(per_row) {
+        for value in row.iter().flatten() {
+            text += &format!("{value:>16}");
+        }
+        text += "\r\n";
+    }
+    text
+}
+
+fn centers() -> Vec<[f64; 2]> {
+    (0..NX * NY)
+        .map(|c| [(c % NX) as f64 * 10. + 5., (c / NX) as f64 * 10. + 5.])
+        .collect()
+}
+
+fn geometry_text() -> String {
+    let mut text = "Geom Title=Demo geometry\r\nProgram Version=6.60\r\n\
+                    Viewing Rectangle= 0 , 80 , 60 , 0 \r\n\r\nStorage Area=Demo Area,,\r\n"
+        .to_owned();
+    text += &coordinates("Storage Area Surface Line", &RING, 1);
+    text += "Storage Area Type= 1 \r\nStorage Area Area=\r\nStorage Area Min Elev=\r\n\
+             Storage Area Is2D=-1\r\nStorage Area Point Generation Data=,,10,10\r\n";
+    text += &coordinates("Storage Area 2D Points", &centers(), 2);
+    text += "Storage Area 2D PointsPerimeterTime=01Jan2026 00:00:00\r\n\
+             Storage Area Mannings=0.06\r\n2D Cell Volume Filter Tolerance=0.01\r\n\
+             2D Cell Minimum Area Fraction=0.01\r\n2D Face Profile Filter Tolerance=0.01\r\n\
+             2D Face Area Elevation Profile Filter Tolerance=0.01\r\n\
+             2D Face Area Elevation Conveyance Ratio=0.02\r\n2D Face Area Laminar Depth=0.2\r\n\
+             2D Face Min Length Ratio=0.05\r\n\r\nBreakLine Name=Ridge\r\n\
+             BreakLine CellSize Min=10\r\nBreakLine CellSize Max=\r\nBreakLine Near Repeats=0\r\n\
+             BreakLine Protection Radius=0\r\n";
+    text += &coordinates("BreakLine Polyline", &BREAK, 2);
+    for (name, line) in [("West", WEST), ("East", EAST), ("Middle", MIDDLE)] {
+        let [[a, b], [c, d]] = line;
+        text += &format!(
+            "BC Line Name={name}\r\nBC Line Storage Area=Demo Area\r\n\
+             BC Line Start Position= {a} , {b} \r\nBC Line Middle Position= {a} , {b} \r\n\
+             BC Line End Position= {c} , {d} \r\n"
+        );
+        text += &coordinates("BC Line Arc", &line, 2);
+        text += "BC Line Text Position= 1.79769313486232E+308 , 1.79769313486232E+308 \r\n";
+    }
+    text += "\r\nLCMann Time=Jan/01/2026 00:00:00\r\nLCMann Region Time=Jan/01/2026 00:00:00\r\n\
+             LCMann Table=0\r\nLCMann Region Name=Reach\r\nLCMann Region Table=1\r\nWoods,0.1\r\n";
+    text += &coordinates("LCMann Region Polygon", &RING[..4], 2);
+    text += "\r\nChan Stop Cuts=-1 \r\n\r\nUse User Specified Reach Order=0\r\n\
+             GIS Ratio Cuts To Invert=-1\r\nGIS Limit At Bridges=0\r\nComposite Channel Slope= 5 \r\n";
+    text
+}
+
+fn plan_text() -> String {
+    let text = "Plan Title=Demo plan
+Program Version=6.60
+Short Identifier=Demo
+Simulation Date=01JAN2020,0000,01JAN2020,0300
+Geom File=g01
+Flow File=u01
+Subcritical Flow
+K Sum by GR= 0
+Std Step Tol= 0.01
+Critical Tol= 0.01
+Num of Std Step Trials= 20
+Max Error Tol= 0.3
+Flow Tol Ratio= 0.001
+Split Flow NTrial= 30
+Split Flow Tol= 0.02
+Split Flow Ratio= 0.02
+Friction Slope Method= 1
+Unsteady Friction Slope Method= 2
+Unsteady Bridges Friction Slope Method= 1
+Parabolic Critical Depth
+Computation Interval=1MIN
+Output Interval=1HOUR
+Instantaneous Interval=1HOUR
+Mapping Interval=1HOUR
+Computation Time Step Use Courant=-1
+Computation Time Step Max Courant=1
+Computation Time Step Min Courant=0.4
+Computation Time Step Count To Double=5
+Computation Time Step Max Doubling=2
+Computation Time Step Max Halving=3
+Run HTab=-1
+Run UNet=-1
+Run Sediment= 0
+Run WQNet= 0
+UNET Theta= 1
+UNET Theta Warmup= 1
+UNET ZTol= 0.02
+UNET ZSATol= 0.02
+UNET QTol=
+UNET MxIter= 20
+UNET Max Iter WO Improvement= 0
+UNET MaxInSteps= 0
+UNET DtIC= 0
+UNET DtMin= 0
+UNET MaxCRTS= 20
+UNET WFStab= 2
+UNET SFStab= 1
+UNET WFX= 1
+UNET SFX= 1
+UNET Gravity= 32.17405
+UNET 1D Methodology=Finite Difference
+UNET DSS MLevel= 4
+UNET Pardiso=0
+UNET DZMax Abort= 100
+UNET Froude Reduction=False
+UNET Froude Limit= 0.8
+UNET Froude Power= 4
+UNET D1 Cores= 0
+UNET D2 Cores= 0
+UNET D2 Coriolis=0
+UNET D2 Theta= 1
+UNET D2 Theta Warmup= 1
+UNET D2 Z Tol= 0.01
+UNET D2 Volume Tol= 0.01
+UNET D2 Max Iterations= 20
+UNET D2 Equation= 0
+UNET D2 TotalICTime=1
+UNET D2 RampUpFraction=0.5
+UNET D2 TimeSlices= 1
+UNET D2 Turbulence Formulation=None
+UNET D2 BCVolumeCheck=0
+UNET D2 Latitude=
+UNET D2 SolverType=PARDISO (Direct)
+UNET D1D2 MaxIter= 0
+UNET D1D2 ZTol= 0.01
+UNET D1D2 QTol= 0.1
+UNET D1D2 MinQTol= 1
+UNET D2 Name=Demo Area
+UNET D2 Cores= 0
+DSS File=dss
+HDF Write Warmup=0
+HDF Write Time Slices=0
+HDF Flush=0
+HDF Compression= 1
+HDF Chunk Size= 1
+HDF Spatial Parts= 1
+HDF Use Max Rows=0
+HDF Fixed Rows= 1
+Calibration Window=,,,
+";
+    text.replace('\n', "\r\n")
+}
+
+fn block(name: &str, body: &str) -> String {
+    format!(
+        "Boundary Location=                ,                ,        ,        ,                ,\
+         Demo Area       ,                ,{name:<32}\r\n{body}"
+    )
+}
+
+fn flow_text() -> String {
+    let flow = "Interval=1HOUR\r\nFlow Hydrograph= 4 \r\n     100     200     150     100\r\n\
+                Stage Hydrograph TW Check=0\r\nFlow Hydrograph Slope= 0.001 \r\nDSS Path=\r\n\
+                Use DSS=False\r\nUse Fixed Start Time=False\r\nFixed Start Date/Time=,\r\n\
+                Is Critical Boundary=False\r\nCritical Boundary Flow=\r\n";
+    [
+        "Flow Title=Demo flow\r\nProgram Version=6.60\r\nUse Restart= 0 \r\n",
+        &block("West", flow),
+        &block("East", "Friction Slope=0.002,0\r\n"),
+        &block("Middle", flow),
+        "Precipitation Mode=Disable\r\nMet BC=Precipitation|Mode=None\r\nTemperature=1300\r\n",
+    ]
+    .concat()
+}
+
+/// The outlet as a stage hydrograph.
+fn stage_flow(tail: &str) -> String {
+    let stage = format!(
+        "Interval=1HOUR\r\nStage Hydrograph= 4 \r\n    11.5    11.5      12   11.75\r\n{tail}\
+         Use DSS=False\r\n"
+    );
+    flow_text().replace("Friction Slope=0.002,0\r\n", &stage)
+}
+
+/// Faces in counter-clockwise order around each cell; the first cell to list one owns it.
+struct Grid {
+    points: Vec<[f64; 2]>,
+    faces: Vec<[usize; 2]>,
+    cells: Vec<[usize; 2]>,
+    rings: Vec<Vec<(usize, i32)>>,
+}
+
+fn grid() -> Grid {
+    let at = |x: usize, y: usize| y * (NX + 1) + x;
+    let points = (0..(NX + 1) * (NY + 1))
+        .map(|p| [(p % (NX + 1)) as f64 * 10., (p / (NX + 1)) as f64 * 10.])
+        .collect();
+    let (mut faces, mut cells) = (Vec::new(), Vec::new());
+    let mut rings = Vec::new();
+    for cell in 0..NX * NY {
+        let (x, y) = (cell % NX, cell / NX);
+        let corners = [at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)];
+        let mut ring = Vec::new();
+        for side in 0..4 {
+            let edge = [corners[side], corners[(side + 1) % 4]];
+            match faces.iter().position(|f| *f == [edge[1], edge[0]]) {
+                Some(face) => {
+                    let sides: &mut [usize; 2] = &mut cells[face];
+                    sides[1] = cell;
+                    ring.push((face, -1));
+                }
+                None => {
+                    ring.push((faces.len(), 1));
+                    faces.push(edge);
+                    cells.push([cell, usize::MAX]);
+                }
+            }
+        }
+        rings.push(ring);
+    }
+    for (face, sides) in cells.iter_mut().enumerate() {
+        if sides[1] == usize::MAX {
+            sides[1] = rings.len();
+            rings.push(vec![(face, -1)]);
+        }
+    }
+    Grid {
+        points,
+        faces,
+        cells,
+        rings,
+    }
+}
+
+impl Grid {
+    /// Rows of `External Faces` or `Internal Faces` for a chain of grid points.
+    fn chain(&self, line: f64, points: &[[f64; 2]], stations: Option<f64>) -> Vec<Cell> {
+        let mut out = Vec::new();
+        let index = |p: &[f64; 2]| self.points.iter().position(|q| q == p).unwrap();
+        for (at, pair) in points.windows(2).enumerate() {
+            let [a, b] = [index(&pair[0]), index(&pair[1])];
+            let face = self
+                .faces
+                .iter()
+                .position(|f| *f == [a, b] || *f == [b, a])
+                .unwrap();
+            let start = stations.map_or(f64::NAN, |s| s + 10. * at as f64);
+            out.extend([line, face as f64, a as f64, b as f64, start, start + 10.].map(N));
+        }
+        out
+    }
+}
+
+/// `start, count` rows and the flattened values.
+fn listed(rows: &[Vec<Vec<f64>>]) -> (Vec<Cell>, Vec<Cell>) {
+    let (mut info, mut values, mut next) = (Vec::new(), Vec::new(), 0);
+    for row in rows {
+        info.extend([N(next as f64), N(row.len() as f64)]);
+        next += row.len();
+        values.extend(row.iter().flatten().map(|v| N(*v)));
+    }
+    (info, values)
+}
+
+fn tables(release: Release) -> BTreeMap<String, Table> {
+    let mesh = grid();
+    let (total, cells) = (mesh.rings.len(), NX * NY);
+    let bottom = |c: usize| 10. + (c % NX) as f64 * -0.25;
+    let mut out = BTreeMap::new();
+    let mut add = |name: String, kind: &'static str, columns: usize, cells: Vec<Cell>| {
+        out.insert(
+            name,
+            Table {
+                kind,
+                columns,
+                cells,
+            },
+        );
+    };
+    let shared = |name: &str| format!("/Geometry/2D Flow Areas/{name}");
+    let area = |name: &str| format!("{AREA}/{name}");
+    let flat = |points: &[[f64; 2]]| numbers(points.as_flattened());
+    let pairs = |rows: &[[usize; 2]]| -> Vec<Cell> {
+        rows.iter().flatten().map(|v| N(*v as f64)).collect()
+    };
+
+    add(
+        shared("Attributes"),
+        "Name:S,Locked:u1,Mann:f4,Multiple Face Mann n:u1,Composite LC:u1,Cell Vol Tol:f4,\
+         Cell Min Area Fraction:f4,Face Profile Tol:f4,Face Area Tol:f4,Face Conv Ratio:f4,\
+         Laminar Depth:f4,Min Face Length Ratio:f4,Spacing dx:f4,Spacing dy:f4,Shift dx:f4,\
+         Shift dy:f4,Cell Count:i4",
+        0,
+        [
+            vec![S("Demo Area")],
+            numbers(&[0., 0.06, 0., 0., 0.01, 0.01, 0.01, 0.01, 0.02, 0.2, 0.05]),
+            numbers(&[10., 10., f64::NAN, f64::NAN, cells as f64]),
+        ]
+        .concat(),
+    );
+    add(shared("Cell Info"), "i4", 2, numbers(&[0, cells as i32]));
+    add(shared("Cell Points"), "f8", 2, flat(&centers()));
+    add(shared("Polygon Info"), "i4", 4, numbers(&[0, 5, 0, 1]));
+    add(shared("Polygon Parts"), "i4", 2, numbers(&[0, 5]));
+    let reversed: Vec<[f64; 2]> = RING.iter().rev().copied().collect();
+    add(shared("Polygon Points"), "f8", 2, flat(&reversed));
+
+    // Cells. Ghost cells follow the real ones.
+    let mut middle = centers();
+    for face in mesh.rings[cells..].iter().map(|ring| ring[0].0) {
+        let [a, b] = mesh.faces[face].map(|p| mesh.points[p]);
+        middle.push([(a[0] + b[0]) / 2., (a[1] + b[1]) / 2.]);
+    }
+    add(area("Cells Center Coordinate"), "f8", 2, flat(&middle));
+    add(
+        area("Cells Center Manning's n"),
+        "f4",
+        0,
+        (0..total).map(|c| N([0.1, 0.06][c % 2])).collect(),
+    );
+    let rings: Vec<_> = mesh
+        .rings
+        .iter()
+        .map(|ring| {
+            ring.iter()
+                .map(|(f, o)| vec![*f as f64, f64::from(*o)])
+                .collect()
+        })
+        .collect();
+    let (info, values) = listed(&rings);
+    add(area("Cells Face and Orientation Info"), "i4", 2, info);
+    add(area("Cells Face and Orientation Values"), "i4", 2, values);
+    let mut corners = Vec::new();
+    for ring in &mesh.rings {
+        let mut row: Vec<f64> = match ring.as_slice() {
+            [(face, _)] => mesh.faces[*face].map(|p| p as f64).to_vec(),
+            ring => ring
+                .iter()
+                .map(|(f, o)| mesh.faces[*f][usize::from(*o < 0)] as f64)
+                .collect(),
+        };
+        row.resize(4, -1.);
+        corners.extend(numbers(&row));
+    }
+    add(area("Cells FacePoint Indexes"), "i4", 4, corners);
+    let real = |value: f64, c: usize| N(if c < cells { value } else { f64::NAN });
+    let bottoms = (0..total).map(|c| real(bottom(c), c)).collect();
+    add(area("Cells Minimum Elevation"), "f4", 0, bottoms);
+    let areas = (0..total).map(|c| real(100., c)).collect();
+    add(area("Cells Surface Area"), "f4", 0, areas);
+    let volumes: Vec<_> = (0..total)
+        .map(|c| match c < cells {
+            true => vec![vec![bottom(c), 0.], vec![bottom(c) + 1., 100.]],
+            false => vec![],
+        })
+        .collect();
+    let (info, values) = listed(&volumes);
+    add(area("Cells Volume Elevation Info"), "i4", 2, info);
+    add(area("Cells Volume Elevation Values"), "f4", 2, values);
+
+    // Face points.
+    let (mut at_faces, mut at_cells, mut edge) = (Vec::new(), Vec::new(), Vec::new());
+    for point in 0..mesh.points.len() {
+        let mut faces = Vec::new();
+        let mut owners = std::collections::BTreeSet::new();
+        for (face, ends) in mesh.faces.iter().enumerate() {
+            if let Some(end) = ends.iter().position(|p| *p == point) {
+                faces.push(vec![face as f64, [-1., 1.][end]]);
+                owners.extend(mesh.cells[face]);
+            }
+        }
+        edge.push(N(if owners.iter().any(|c| *c >= cells) {
+            -1.
+        } else {
+            0.
+        }));
+        at_faces.push(faces);
+        at_cells.push(owners.iter().map(|c| vec![*c as f64]).collect());
+    }
+    let (info, values) = listed(&at_faces);
+    let name = "FacePoints Face and Orientation";
+    add(area(&format!("{name} Info")), "i4", 2, info);
+    add(area(&format!("{name} Values")), "i4", 2, values);
+    let (info, values) = listed(&at_cells);
+    add(area("FacePoints Cell Info"), "i4", 2, info);
+    add(area("FacePoints Cell Index Values"), "i4", 0, values);
+    add(area("FacePoints Coordinate"), "f8", 2, flat(&mesh.points));
+    add(area("FacePoints Is Perimeter"), "i4", 0, edge);
+
+    // Faces. The last one holds a middle vertex.
+    let faces = mesh.faces.len();
+    let curves = vec![vec![vec![9., 0., 0., 0.06], vec![10., 10., 12., 0.06]]; faces];
+    let (info, values) = listed(&curves);
+    add(area("Faces Area Elevation Info"), "i4", 2, info);
+    add(area("Faces Area Elevation Values"), "f4", 4, values);
+    add(area("Faces Cell Indexes"), "i4", 2, pairs(&mesh.cells));
+    add(area("Faces FacePoint Indexes"), "i4", 2, pairs(&mesh.faces));
+    let level = vec![N(9.); faces];
+    add(area("Faces Low Elevation Centroid"), "f4", 0, level.clone());
+    add(area("Faces Minimum Elevation"), "f4", 0, level);
+    let mut normals = Vec::new();
+    for ends in &mesh.faces {
+        let [a, b] = ends.map(|p| mesh.points[p]);
+        normals.extend([(b[1] - a[1]) / 10., -(b[0] - a[0]) / 10., 10.].map(N));
+    }
+    let name = "Faces NormalUnitVector and Length";
+    add(area(name), "f4", 3, normals);
+    let mut vertices = vec![vec![]; faces];
+    let [a, b] = mesh.faces[faces - 1].map(|p| mesh.points[p]);
+    vertices[faces - 1] = vec![vec![(a[0] + b[0]) / 2., (a[1] + b[1]) / 2.]];
+    let (info, values) = listed(&vertices);
+    add(area("Faces Perimeter Info"), "i4", 2, info);
+    add(area("Faces Perimeter Values"), "f8", 2, values);
+    add(area("Perimeter"), "f8", 2, flat(&RING));
+    if release == Release::V702 {
+        let level = vec![N(9.); mesh.points.len()];
+        add(area("FacePoints Elevation"), "f4", 0, level);
+        let (info, values) = listed(&vec![vec![vec![0., 9.], vec![10., 9.]]; faces]);
+        add(area("Faces Profile Info"), "i4", 2, info);
+        add(area("Faces Profile Values"), "f4", 2, values);
+    }
+
+    // Feature lines.
+    let mut polylines = |root: &str, lines: &[[[f64; 2]; 2]]| {
+        let rows = |f: fn(f64) -> Vec<f64>| -> Vec<Cell> {
+            (0..lines.len())
+                .flat_map(|l| numbers(&f(l as f64)))
+                .collect()
+        };
+        let (info, parts) = (rows(|l| vec![2. * l, 2., l, 1.]), rows(|_| vec![0., 2.]));
+        add(format!("{root}/Polyline Info"), "i4", 4, info);
+        add(format!("{root}/Polyline Parts"), "i4", 2, parts);
+        let points = flat(lines.as_flattened());
+        add(format!("{root}/Polyline Points"), "f8", 2, points);
+    };
+    let ridges = "/Geometry/2D Flow Area Break Lines";
+    polylines(ridges, &[BREAK]);
+    polylines(LINES, &[WEST, EAST, MIDDLE]);
+    let ridge = [vec![S("Ridge")], numbers(&[10., f64::NAN, 0., 0.])].concat();
+    let kind =
+        "Name:S,Cell Spacing Near:f4,Cell Spacing Far:f4,Near Repeats:i4,Protection Radius:u1";
+    add(format!("{ridges}/Attributes"), kind, 0, ridge);
+    let mut lines = Vec::new();
+    for (name, kind, length) in [
+        ("West", "External", 30.),
+        ("East", "External", 30.),
+        ("Middle", "Internal", 36.),
+    ] {
+        lines.extend([S(name), S("Demo Area"), S(kind), N(length)]);
+    }
+    let kind = "Name:S,SA-2D:S,Type:S,Length:f4";
+    add(format!("{LINES}/Attributes"), kind, 0, lines);
+    let side = |x: f64| [10., 20., 30., 40., 50.].map(|y| [x, y]);
+    let outer = [
+        mesh.chain(0., &side(0.), Some(-5.)),
+        mesh.chain(1., &side(80.), Some(-5.)),
+    ];
+    add(
+        format!("{LINES}/External Faces"),
+        FACE_ROW,
+        0,
+        outer.concat(),
+    );
+    let row = [20., 30., 40., 50., 60.].map(|x| [x, 30.]);
+    let inner = mesh.chain(2., &row, None);
+    add(format!("{LINES}/Internal Faces"), FACE_ROW, 0, inner);
+    let crossed = [(26, 0., 8.), (27, 8., 18.), (28, 18., 28.), (29, 28., 36.)]
+        .iter()
+        .flat_map(|&(cell, start, end)| numbers(&[2., f64::from(cell), start, end]))
+        .collect();
+    let kind = "BC Line ID:i4,Cell Index:i4,Station Start:f4,Station End:f4";
+    add(format!("{LINES}/Internal Cells"), kind, 0, crossed);
+
+    // One calibration region over every cell.
+    let region = |name: &str| format!("{REGIONS}/{name}");
+    let name = vec![S("Reach"), S("Demo Area")];
+    add(region("Attributes"), "Name:S,2D Area Name:S", 0, name);
+    add(
+        region("Calibration Table"),
+        "Land Cover Name:S,Base Manning's n Value:f4,Reach:f4",
+        0,
+        vec![
+            S("Woods"),
+            N(0.12),
+            N(0.1),
+            S("Grass"),
+            N(0.05),
+            N(f64::NAN),
+        ],
+    );
+    let of = |items: Vec<usize>| items.iter().flat_map(|i| [N(0.), N(*i as f64)]).collect();
+    let (outer, inner) = (0..faces).partition(|f| mesh.cells[*f][1] >= cells);
+    let kind = "Region ID:i4,Face Index:i4";
+    add(region("External Faces"), kind, 0, of(outer));
+    add(region("Internal Faces"), kind, 0, of(inner));
+    let kind = "Region ID:i4,Cell Index:i4";
+    add(region("Internal Cells"), kind, 0, of((0..cells).collect()));
+    add(region("Polygon Info"), "i4", 4, numbers(&[0, 4, 0, 1]));
+    add(region("Polygon Parts"), "i4", 2, numbers(&[0, 4]));
+    add(region("Polygon Points"), "f8", 2, flat(&RING[..4]));
+
+    let mut nodes = [S(""), S(""), S(""), S("Demo Area"), S("2D Area"), N(8.)].to_vec();
+    for station in ["100", "0"] {
+        let reach = [S("Fake River"), S("Fake Reach"), S(station), S("")];
+        nodes.extend(reach);
+        nodes.extend([S("Cross Section"), N(1.)]);
+    }
+    let kind = "River:S,Reach:S,Station:S,Name:S,Type:S,Snet Type:i4";
+    add(NODES.to_owned(), kind, 0, nodes);
+    out
+}
+
+fn attributes(release: Release) -> BTreeMap<String, BTreeMap<String, Table>> {
+    let value = |kind, cells| Table {
+        kind,
+        columns: 0,
+        cells,
+    };
+    let text = |text| value("S", vec![S(text)]);
+    let mut out: BTreeMap<String, BTreeMap<String, Table>> = BTreeMap::new();
+    let mut add = |group: &str, items: Vec<(&str, Table)>| {
+        let items = items.into_iter().map(|(name, v)| (name.to_owned(), v));
+        out.entry(group.to_owned()).or_default().extend(items);
+    };
+    add(
+        "/",
+        vec![
+            ("File Type", text("HEC-RAS Results")),
+            ("File Version", text(release.banner())),
+            ("Units System", text("US Customary")),
+        ],
+    );
+    let extents = || value("f8", numbers(&[0., 80., 0., 60.]));
+    add(
+        "/Geometry",
+        vec![
+            ("Complete Geometry", text("True")),
+            ("Extents", extents()),
+            ("Geometry Time", text("01Jan2026 00:00:00")),
+            ("SI Units", text("False")),
+            ("Title", text("Demo geometry")),
+            ("Version", text(release.geometry_version())),
+            ("Land Cover Filename", text("cover.hdf")),
+        ],
+    );
+    let empty = crate::from_hex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    let hash = || value("u1", numbers(empty.as_ref().unwrap()));
+    let f4 = |v: f64| value("f4", vec![N(v)]);
+    add(
+        AREA,
+        vec![
+            ("Cell Average Size", f4(100.)),
+            ("Cell Maximum Index", value("i4", numbers(&[47]))),
+            ("Cell Maximum Size", f4(100.)),
+            ("Cell Minimum Area Fraction", f4(0.01)),
+            ("Cell Minimum Size", f4(100.)),
+            ("Cell Volume Tolerance", f4(0.01)),
+            ("Composite LC", value("u1", numbers(&[0]))),
+            ("Connection Profile Hash", hash()),
+            ("Data Date", text("01Jan2026 00:00:00")),
+            ("Extents", extents()),
+            ("Face Area Conveyance Ratio", f4(0.02)),
+            ("Face Area Elevation Tolerance", f4(0.01)),
+            ("Face Profile Tolerance", f4(0.01)),
+            ("Infiltration Override Table Hash", hash()),
+            ("Laminar Depth", f4(0.2)),
+            ("Manning's n", f4(0.06)),
+            ("Min Face Length Ratio", f4(0.05)),
+            ("Multiple Face Mann n", value("u1", numbers(&[0]))),
+            ("Property Tables LC Hash", hash()),
+            ("Property Tables Last Computed", text("01Jan2026 00:00:00")),
+            ("Version", text("1.0")),
+        ],
+    );
+    if release == Release::V702 {
+        add(
+            AREA,
+            vec![("Percent Impervious Override Table Hash", hash())],
+        );
+    }
+    let count = |v: i32| value("i4", numbers(&[v]));
+    for (group, items) in [
+        ("2D Flow Areas", &[][..]),
+        ("2D Flow Area Break Lines", &[]),
+        ("Boundary Condition Lines", &[]),
+        ("Land Cover (Manning's n)", &[]),
+        ("Cross Sections", &[]),
+        ("Cross Sections/Flow Distribution", &[]),
+        ("Cross Sections/Property Tables", &[]),
+        ("GeomPreprocess", &[]),
+        ("GeomPreprocess/IBC_CON", &[("MSP", 0), ("NIBC", 0)]),
+        ("GeomPreprocess/NODE2ICS", &[("NUM", 3)]),
+        ("GeomPreprocess/Node Info", &[]),
+        (
+            "GeomPreprocess/Reach Connections",
+            &[("NRCH", 1), ("NROW", 4)],
+        ),
+        ("GeomPreprocess/Skyline", &[("NROW", 4)]),
+        ("GeomPreprocess/Storage Areas", &[]),
+        ("GeomPreprocess/XSEC Properties", &[("ICS", 2)]),
+        (
+            "Structures",
+            &[
+                ("Bridge/Culvert Count", 0),
+                ("Connection Count", 0),
+                ("Has Bridge Opening (2D)", 0),
+                ("Inline Structure Count", 0),
+                ("Lateral Structure Count", 0),
+            ],
+        ),
+        ("Structures/Property Tables", &[("NRCF", 0)]),
+    ] {
+        let items = items.iter().map(|(name, v)| (*name, count(*v))).collect();
+        add(&format!("/Geometry/{group}"), items);
+    }
+    out
+}
+
+/// Everything the route derives from an admitted model.
+struct Admitted {
+    plan: plan::Plan,
+    flow: Flow,
+    faces: Vec<Option<Faces>>,
+    schema: Value,
+    dir: tempfile::TempDir,
+}
+
+impl Model {
+    fn new(release: Release) -> Self {
+        Self {
+            release,
+            plan: plan_text(),
+            flow: flow_text(),
+            geometry: geometry_text(),
+            tables: tables(release),
+            attrs: attributes(release),
+        }
+    }
+
+    fn table(&mut self, name: &str) -> &mut Table {
+        self.tables.get_mut(name).unwrap()
+    }
+
+    fn attr(&mut self, group: &str, name: &str, kind: &'static str, cells: Vec<Cell>) {
+        let value = Table {
+            kind,
+            columns: 0,
+            cells,
+        };
+        let group = self.attrs.entry(group.to_owned()).or_default();
+        group.insert(name.to_owned(), value);
+    }
+
+    /// Write the model as HDF5, read it back and run every admission check.
+    fn admit(&self) -> R<Admitted> {
+        let document =
+            |role, text: &str| Document::decode(role, text.replace('\0', "\r").into_bytes());
+        let plan = plan::parse(&document("plan", &self.plan)?)?;
+        let geometry = geometry_text::parse(&document("geometry", &self.geometry)?)?;
+        let temp = tempfile::tempdir()?;
+        let source = temp.path().join("source");
+        fs::create_dir(&source)?;
+        let mut encoder = Encoder {
+            dir: &source,
+            next: 0,
+        };
+        let mut encode = |name: &str, table: &Table| -> R<Value> {
+            let (dtype, size, shape, raw) = table.field();
+            encoder.data(name, shape, &dtype, size, &raw)
+        };
+        let mut groups = Vec::new();
+        for (name, attrs) in &self.attrs {
+            let attrs = attrs.iter().map(|(name, value)| encode(name, value));
+            groups.push(group(name, attrs.collect::<R<_>>()?));
+        }
+        let mut datasets = Vec::new();
+        for (name, table) in &self.tables {
+            datasets.push(crate::dataset(encode(name, table)?, vec![]));
+        }
+        let schema = json!({"groups": groups, "datasets": datasets, "hard_links": [[
+            "/Geometry/GeomPreprocess/Property Tables", "/Geometry/Cross Sections/Property Tables"
+        ]]});
+        fs::write(source.join("s.json"), serde_json::to_vec(&schema)?)?;
+        let (hdf, dir) = (temp.path().join("g.hdf"), temp.path().join("schema"));
+        writer(&[&source.join("s.json"), &hdf])?;
+        writer(&[Path::new("export"), &hdf, &dir])?;
+        let schema = serde_json::from_slice(&fs::read(dir.join("schema.json"))?)?;
+        let compiled = Compiled::read(&schema, &dir, &hdf, &geometry.area.name)?;
+        assert_eq!(compiled.release, self.release);
+        let (flow, faces) =
+            super::admit(&compiled, &plan, &geometry, &document("flow", &self.flow)?)?;
+        // The grid has no synthetic reach, which only a real preprocessor writes.
+        let missing = compiled.synthetic_reach().unwrap_err().to_string();
+        assert!(missing.contains("synthetic-reach tables"), "{missing}");
+        Ok(Admitted {
+            plan,
+            flow,
+            faces,
+            schema,
+            dir: temp,
+        })
+    }
+
+    #[track_caller]
+    fn refused(&self, wanted: &str) {
+        match self.admit() {
+            Ok(_) => panic!("admitted; expected a refusal with {wanted:?}"),
+            Err(error) => assert_refusal(&*error, wanted),
+        }
+    }
+}
+
+#[track_caller]
+fn assert_refusal(error: &(dyn std::error::Error + 'static), wanted: &str) {
+    let found = error.to_string();
+    assert!(error.is::<super::Refusal>(), "not a typed refusal: {found}");
+    assert!(found.contains(wanted), "{found:?} lacks {wanted:?}");
+}
+
+fn writer(args: &[&Path]) -> R<()> {
+    let args = args.iter().map(|arg| arg.as_os_str().to_owned());
+    ras_commander_fast_precompute_writer::run(args).map_err(|error| error.to_string().into())
+}
+
+fn parse_plan(text: &str) -> R<plan::Plan> {
+    plan::parse(&Document::decode("plan", text.as_bytes().to_vec())?)
+}
+
+/// One mutation of the 7.0.2 model per row, each refused with the given words.
+#[track_caller]
+fn refuse_each(cases: &[(&str, &dyn Fn(&mut Model))]) {
+    let model = Model::new(Release::V702);
+    for (wanted, change) in cases {
+        let mut changed = model.clone();
+        change(&mut changed);
+        changed.refused(wanted);
+    }
+}
+
+#[test]
+fn both_releases_admit_the_demo_model_and_bind_its_lines() {
+    for release in [Release::V702, Release::V66] {
+        let found = Model::new(release).admit().unwrap();
+        assert_eq!(found.flow.hydrographs(), 2);
+        for faces in &found.faces[..2] {
+            let faces = faces.as_ref().unwrap();
+            assert_eq!(faces.faces.len(), 4);
+            assert_eq!(faces.points.len(), 5);
+            assert_eq!(faces.fractions, [0.5, 1., 1., 0.5]);
+        }
+        assert_ne!(found.faces[0], found.faces[1]);
+        // The geometry alone binds an internal line.
+        assert_eq!(found.faces[2], None);
+    }
+}
+
+#[test]
+fn external_faces_must_lie_on_their_authored_line() {
+    let rows = format!("{LINES}/External Faces");
+    let line = |m: &mut Model, row: usize, id: f64| m.table(&rows).cells[6 * row] = N(id);
+    refuse_each(&[
+        // The two lines exchange their whole face groups.
+        ("not the perimeter face at the end", &|m| {
+            m.table(&rows).cells.rotate_left(24);
+            (0..8).for_each(|row| line(m, row, (row / 4) as f64));
+        }),
+        // Only the line numbers are exchanged.
+        ("not grouped by line", &|m| {
+            (0..8).for_each(|row| line(m, row, 1. - (row / 4) as f64));
+        }),
+        ("is not a mesh face", &|m| line(m, 7, 99.)),
+        ("more than one external boundary row", &|m| {
+            let last = m.table(&rows).cells[42..].to_vec();
+            m.table(&rows).cells.extend(last);
+        }),
+        ("not the perimeter face at the end", &|m| {
+            m.table(&rows).cells.drain(..6);
+        }),
+        ("does not continue the line", &|m| {
+            m.table(&rows).cells.drain(6..12);
+        }),
+        ("fewer than two perimeter faces", &|m| {
+            m.table(&rows).cells.drain(24..);
+        }),
+        ("does not continue the line", &|m| {
+            m.table(&rows).cells[5] = N(7.);
+        }),
+        ("starts at station", &|m| {
+            for row in 0..4 {
+                for column in [4, 5] {
+                    let station = 10. * (row + column) as f64 - 43.;
+                    m.table(&rows).cells[6 * row + column] = N(station);
+                }
+            }
+        }),
+        // A face inside the mesh.
+        ("not on the perimeter", &|m| {
+            let points = [20., 30., 40.].map(|x| [x, 30.]);
+            let chain = grid().chain(0., &points, Some(-5.));
+            m.table(&rows).cells.splice(..24, chain);
+        }),
+        // The authored line moves to another side.
+        ("point 1 differs", &|m| {
+            m.geometry = m.geometry.replace("              -2", "              -3");
+            m.geometry = m.geometry.replace("Position= -2 ", "Position= -3 ");
+        }),
+    ]);
+}
+
+#[test]
+fn internal_lines_must_cross_their_cells() {
+    let cells = format!("{LINES}/Internal Cells");
+    let faces = format!("{LINES}/Internal Faces");
+    let kind = format!("{LINES}/Attributes");
+    let missing = format!("has no {cells}");
+    let set = |m: &mut Model, at: usize, value: f64| m.table(&cells).cells[at] = N(value);
+    refuse_each(&[
+        ("does not cross compiled cell 0", &|m| {
+            (0..4).for_each(|row| set(m, 4 * row + 1, 0.));
+        }),
+        ("does not cross compiled cell 34", &|m| set(m, 1, 34.)),
+        ("does not continue the line", &|m| set(m, 5, 48.)),
+        ("36 long but its cells cover 30", &|m| set(m, 15, 30.)),
+        ("does not continue the line", &|m| {
+            m.table(&cells).cells.drain(4..8);
+        }),
+        (&missing, &|m| {
+            m.tables.remove(&cells);
+        }),
+        ("is not beside the line", &|m| {
+            let points = [20., 30., 40.].map(|x| [x, 10.]);
+            m.table(&faces).cells = grid().chain(2., &points, None);
+        }),
+        ("face chain does not end at the line", &|m| {
+            m.table(&faces).cells.truncate(18);
+        }),
+        // An internal line relabelled as an external one, and the reverse.
+        ("has internal cells or faces", &|m| {
+            m.table(&kind).cells[10] = S("External");
+        }),
+        ("has external faces", &|m| {
+            m.table(&kind).cells[2] = S("Internal");
+        }),
+        ("unknown type", &|m| m.table(&kind).cells[10] = S("Other")),
+        ("supports a flow hydrograph only", &|m| {
+            let at = m.flow.find("Boundary Location").unwrap();
+            let end = m.flow.find("Precipitation Mode").unwrap();
+            let flow = &flow_text()[at..];
+            let flow = &flow[..flow[1..].find("Boundary Location").unwrap() + 1];
+            let blocks = [
+                flow,
+                &flow.replace("West  ", "East  "),
+                &block("Middle", "Friction Slope=0.002,0\r\n"),
+            ];
+            m.flow.replace_range(at..end, &blocks.concat());
+        }),
+    ]);
+}
+
+#[test]
+fn compiled_tables_must_match_the_geometry_text() {
+    let area = |name: &str| format!("{AREA}/{name}");
+    let values = area("Cells Volume Elevation Values");
+    let info = area("Cells Volume Elevation Info");
+    let missing = format!("has no {values}");
+    let settings = "/Geometry/2D Flow Areas/Attributes";
+    let infiltration = area("Infiltration");
+    let curve = format!("has no {infiltration}/Abstraction Ratio");
+    refuse_each(&[
+        (&missing, &|m| {
+            m.tables.remove(&values);
+        }),
+        ("volume table of cell 0", &|m| {
+            m.table(&info).cells[1] = N(0.);
+            m.table(&values).cells.drain(..4);
+            for at in (2..96).step_by(2) {
+                m.table(&info).cells[at] = N((at - 2) as f64);
+            }
+        }),
+        ("volume table of cell 3", &|m| {
+            m.table(&values).cells[13] = N(f64::NAN);
+        }),
+        ("cell centers point 1 differs", &|m| {
+            m.table(&area("Cells Center Coordinate")).cells[0] = N(6.);
+        }),
+        ("cell points point 2 differs", &|m| {
+            m.table("/Geometry/2D Flow Areas/Cell Points").cells[2] = N(0.);
+        }),
+        ("Multiple Face Mann n on", &|m| {
+            m.table(settings).cells[3] = N(1.);
+        }),
+        ("Composite LC on", &|m| {
+            m.attr(AREA, "Composite LC", "u1", vec![N(1.)]);
+        }),
+        (&curve, &|m| {
+            m.attrs.insert(infiltration.clone(), BTreeMap::new());
+        }),
+        ("records an override table", &|m| {
+            let hash = vec![N(7.); 32];
+            m.attr(AREA, "Infiltration Override Table Hash", "u1", hash);
+        }),
+        ("default Manning's n is 0.09", &|m| {
+            m.geometry = m.geometry.replace("Mannings=0.06", "Mannings=0.09");
+        }),
+        ("Manning's n of \"Woods\"", &|m| {
+            m.geometry = m.geometry.replace("Woods,0.1", "Woods,0.2");
+        }),
+        ("not in its calibration table", &|m| {
+            m.table(&area("Cells Center Manning's n")).cells[5] = N(0.5);
+        }),
+        ("Spacing dx is 20", &|m| {
+            m.geometry = m.geometry.replace("Data=,,10,10", "Data=,,20,10");
+        }),
+        ("breakline 1 (\"Ridge\") differs", &|m| {
+            m.geometry = m.geometry.replace("CellSize Min=10", "CellSize Min=5");
+        }),
+        ("unexpected Snet Type", &|m| m.table(NODES).cells[5] = N(1.)),
+        ("does not own face", &|m| {
+            m.table(&area("Cells Face and Orientation Values")).cells[0] = N(1.);
+        }),
+        ("has surface area", &|m| {
+            m.table(&area("Cells Surface Area")).cells[4] = N(90.);
+        }),
+        ("profile of face 2", &|m| {
+            m.table(&area("Faces Profile Values")).cells[9] = N(8.);
+        }),
+        ("unknown dataset /Geometry/Pumps", &|m| {
+            let pumps = m.tables[&info].clone();
+            m.tables.insert("/Geometry/Pumps".into(), pumps);
+        }),
+        ("unknown group /Geometry/Pipes", &|m| {
+            m.attrs.insert("/Geometry/Pipes".into(), BTreeMap::new());
+        }),
+        ("unknown attribute /Geometry @Later", &|m| {
+            m.attr("/Geometry", "Later", "i4", vec![N(1.)]);
+        }),
+        ("unknown preprocessing marker", &|m| {
+            let name = crate::geometry_source::FAST_PREPROCESS_PRODUCER;
+            m.attr("/", name, "S", vec![S("other tool")]);
+        }),
+        ("the compiled geometry is from", &|m| {
+            m.attr("/", "File Version", "S", vec![S("HEC-RAS 7.0.1 June 2026")]);
+        }),
+    ]);
+}
+
+#[test]
+fn hidden_and_repeated_records_are_refused() {
+    // A NUL stands for a bare carriage return, so the fixture stays readable.
+    refuse_each(&[
+        ("plan text line 89 holds a bare carriage return", &|m| {
+            m.plan = m.plan.replace(",,,", ",,,\0UNET D2 Theta=0.6");
+        }),
+        ("holds a bare carriage return", &|m| {
+            m.flow = m.flow.replace("=1300", "=1300\0Use Restart=1");
+        }),
+        ("holds a bare carriage return", &|m| {
+            m.geometry = m.geometry.replace("=0.06", "=0.06\0Pump Station=P");
+        }),
+        ("duplicate plan record UNET Theta=", &|m| {
+            m.plan += "UNET Theta=0.6\r\n";
+        }),
+        ("duplicate 2D area plan record UNET D2 Cores=", &|m| {
+            m.plan += "UNET D2 Cores = 0\r\n";
+        }),
+        ("duplicate boundary East record Friction Slope=", &|m| {
+            let card = "Friction Slope=0.002,0\r\n";
+            m.flow = m.flow.replace(card, &card.repeat(2));
+        }),
+        ("boundary West is defined more than once", &|m| {
+            m.flow += &block("West", "Friction Slope=0.002,0\r\n");
+        }),
+        ("expected BC Line Middle Position=", &|m| {
+            let card = "BC Line Start Position= -2 , 15 \r\n";
+            m.geometry = m.geometry.replace(card, &card.repeat(2));
+        }),
+        ("boundary line East is repeated", &|m| {
+            m.geometry = m.geometry.replace("Name=West", "Name=East");
+        }),
+        ("unmatched description delimiter", &|m| {
+            m.plan += "BEGIN GEOM DESCRIPTION:\r\nPS Cores=1\r\nEND DESCRIPTION:\r\n";
+        }),
+        ("description has no END DESCRIPTION:", &|m| {
+            m.plan += "BEGIN DESCRIPTION:\r\nUNET D2 Theta=0.6\r\n";
+        }),
+    ]);
+}
+
+#[test]
+fn unknown_records_and_unsupported_values_are_refused_by_name() {
+    refuse_each(&[
+        ("unknown plan record Later= on line 90", &|m| {
+            m.plan += "Later=0\r\n";
+        }),
+        ("unknown plan record \"Mixed Flow\"", &|m| {
+            m.plan += "Mixed Flow\r\n";
+        }),
+        ("unknown flow record Later=", &|m| m.flow += "Later=0\r\n"),
+        ("unknown geometry record \"Later=0\"", &|m| {
+            m.geometry += "Later=0\r\n";
+        }),
+        ("LCMann Table=1 is not supported", &|m| {
+            m.geometry = m.geometry.replace("LCMann Table=0", "LCMann Table=1");
+        }),
+        ("UNET D2 Equation=1 is not supported", &|m| {
+            m.plan = m.plan.replace("D2 Equation= 0", "D2 Equation= 1");
+        }),
+        ("Run Sediment=-1 is not supported", &|m| {
+            m.plan = m.plan.replace("Run Sediment= 0", "Run Sediment=-1");
+        }),
+        ("Mapping Interval=60MIN is not a standard", &|m| {
+            m.plan = m
+                .plan
+                .replace("Mapping Interval=1HOUR", "Mapping Interval=60MIN");
+        }),
+        ("ends at or before its start", &|m| {
+            m.plan = m.plan.replace("0300", "0000");
+        }),
+        ("Precipitation Mode=Enable", &|m| {
+            m.flow = m.flow.replace("Mode=Disable", "Mode=Enable");
+        }),
+        ("Use DSS=True", &|m| {
+            m.flow = m.flow.replacen("Use DSS=False", "Use DSS=True", 1);
+        }),
+        ("is not a plain decimal number", &|m| {
+            m.flow = m.flow.replacen("     100", "   1e-99", 1);
+        }),
+        ("ordinate -100 is out of range", &|m| {
+            m.flow = m.flow.replacen("     100", "    -100", 1);
+        }),
+        ("not a slope between 0 and 1", &|m| {
+            m.flow = m.flow.replace("0.002,0", "1.00000001,0");
+        }),
+        ("do not cover the simulation window", &|m| {
+            m.plan = m.plan.replace("0300", "0400");
+        }),
+        ("has no boundary line in the geometry", &|m| {
+            m.flow = m.flow.replace("East  ", "Else  ");
+        }),
+        ("Middle has no flow boundary", &|m| {
+            let at = m.flow.rfind("Boundary Location").unwrap();
+            let end = m.flow.find("Precipitation").unwrap();
+            m.flow.replace_range(at..end, "");
+        }),
+    ]);
+}
+
+#[test]
+fn titles_cannot_pose_as_sidecar_sections() {
+    for title in [
+        "Computational Time Window",
+        "hydrograph data",
+        "Breach Data x",
+    ] {
+        let text = plan_text().replace("Title=Demo plan", &format!("Title={title}"));
+        assert_refusal(
+            &*parse_plan(&text).unwrap_err(),
+            "collides with the sidecar",
+        );
+        let text = plan_text().replace("Identifier=Demo", &format!("Identifier={title}"));
+        assert_refusal(
+            &*parse_plan(&text).unwrap_err(),
+            "collides with the sidecar",
+        );
+        let project = format!("Proj Title={title}\nEnglish Units\nDefault Exp/Contr=0.3,0.1\n");
+        let project = Document::decode("project", project.into_bytes()).unwrap();
+        let error = super::project(&project).err().unwrap();
+        assert_refusal(&*error, "collides with the sidecar");
+    }
+}
+
+#[test]
+fn project_records_are_on_the_known_list() {
+    let read = |tail: &str| {
+        let text = format!("Proj Title=Demo\nDefault Exp/Contr=0.3,0.1\nGeom File=g01\n{tail}");
+        super::project(&Document::decode("project", text.into_bytes()).unwrap())
+    };
+    let project = read("English Units\n").unwrap();
+    assert_eq!(project.losses, ("0.3".to_owned(), "0.1".to_owned()));
+    for (tail, wanted) in [
+        ("SI Units\n", "unknown project record"),
+        ("", "US Customary"),
+        ("English Units\nLater=1\n", "unknown project record"),
+        (
+            "English Units\nProj Title=Two\n",
+            "duplicate project record",
+        ),
+    ] {
+        assert_refusal(&*read(tail).err().unwrap(), wanted);
+    }
+}
+
+#[test]
+fn core_counts_agree_between_the_staged_plan_and_the_hdf() {
+    let text = plan_text();
+    let cores = |text: &str, release, requested, host| {
+        parse_plan(text).unwrap().cores(release, requested, host)
+    };
+    // An automatic card resolves to the target host in 7.0.2 and stays automatic in 6.6.
+    for host in [1, 6, 96] {
+        let found = cores(&text, Release::V702, None, host).unwrap();
+        assert_eq!((found.one_d, found.mesh), (host as i32, host as i32));
+        assert_eq!(found.rewrite, None);
+    }
+    let found = cores(&text, Release::V66, None, 12).unwrap();
+    assert_eq!((found.one_d, found.mesh), (0, 0));
+
+    // An explicit card is written as authored, or refused.
+    let two = text.replace("Cores= 0", "Cores= 2");
+    let found = cores(&two, Release::V702, None, 4).unwrap();
+    assert_eq!((found.one_d, found.mesh), (2, 2));
+    for (text, release, requested, host) in [
+        (&two, Release::V702, None, 1),
+        (&two, Release::V66, None, 8),
+        (&text, Release::V702, Some(9), 8),
+        (&text, Release::V66, Some(2), 8),
+    ] {
+        let error = cores(text, release, requested, host).unwrap_err();
+        let refusal = error.downcast_ref::<super::Refusal>().unwrap();
+        assert_eq!(refusal.key, "host.processors");
+    }
+    let split = text.replacen("UNET D2 Cores= 0", "UNET D2 Cores= 3", 1);
+    assert_refusal(&*parse_plan(&split).unwrap_err(), "disagree");
+
+    // An override reaches every spelling of the card.
+    let spaced = text.replacen("UNET D2 Cores= 0", "UNET D2 Cores =0", 1);
+    for count in [1, 5] {
+        let plan = parse_plan(&spaced).unwrap();
+        let found = plan.cores(Release::V702, Some(count), 8).unwrap();
+        let staged = plan::staged(&plan, spaced.as_bytes(), found.rewrite).unwrap();
+        let staged = String::from_utf8(staged).unwrap();
+        assert_eq!(staged.matches(&format!("= {count} \r\n")).count(), 3);
+        assert!(staged.contains("UNET D2 Cores = "));
+        let copy = parse_plan(&staged).unwrap();
+        assert_eq!((copy.d1_cores, copy.d2_cores), (found.one_d, found.mesh));
+    }
+    let plan = parse_plan(&text).unwrap();
+    let staged = plan::staged(&plan, text.as_bytes(), None).unwrap();
+    assert_eq!(staged, text.as_bytes());
+}
+
+#[test]
+fn sidecars_use_native_line_ends_and_layouts() {
+    let plan = parse_plan(&plan_text()).unwrap();
+    for (release, lines, flags) in [
+        (Release::V702, 49, "       F       F       F"),
+        (Release::V66, 59, ""),
+    ] {
+        let deck = decks::execution(release, &plan, 5, ("0.3", "0.1")).unwrap();
+        let deck = String::from_utf8(deck).unwrap();
+        assert_eq!(deck.matches("\r\n").count(), lines);
+        assert_eq!(deck.matches('\n').count(), lines);
+        assert_eq!(deck.matches('\r').count(), lines);
+        assert!(deck.starts_with(release.banner()) && deck.contains(flags));
+
+        let text = decks::boundary(release, &plan, "Demo", "Demo.dss", 2);
+        let text = String::from_utf8(text).unwrap();
+        assert!(text.starts_with(&format!("{}\r\n", release.banner())));
+        assert_eq!(text.matches('\n').count(), text.matches("\r\n").count());
+        assert_eq!(text.matches('\r').count(), text.matches("\r\n").count());
+        assert!(text.contains("\r\nDemo.dss\r\nComputational Time Window\r\n"));
+        assert!(text.contains("\r\nHydrograph Data\r\n       3\r\n"));
+    }
+}
+
+/// Compile the plan HDF of an admitted model and open it.
+fn compiled_plan(model: &Model, cores: plan::Cores) -> (tempfile::TempDir, hdf5_reader::Hdf5File) {
+    let mut found = model.admit().unwrap();
+    let dir = found.dir.path().join("schema");
+    let labels = emit::Labels {
+        project_title: "Demo".into(),
+        project_path: "/home/user/two words/Demo.prj".into(),
+        plan_file: "Demo.p01".into(),
+        geometry_file: "Demo.g01".into(),
+        geometry_title: "Demo geometry".into(),
+        flow_file: "Demo.u01".into(),
+    };
+    emit::append(
+        &mut Encoder { dir: &dir, next: 0 },
+        &mut found.schema,
+        model.release,
+        &found.plan,
+        cores,
+        &found.flow,
+        &found.faces,
+        &labels,
+    )
+    .unwrap();
+    let hdf = found.dir.path().join("p.hdf");
+    fs::write(dir.join("plan.json"), found.schema.to_string()).unwrap();
+    writer(&[&dir.join("plan.json"), &hdf]).unwrap();
+    super::read_back(&hdf, model.release, cores).unwrap();
+    let wrong = plan::Cores {
+        mesh: cores.mesh + 1,
+        ..cores
+    };
+    assert!(super::read_back(&hdf, model.release, wrong).is_err());
+    let file = hdf5_reader::Hdf5File::open(&hdf).unwrap();
+    (found.dir, file)
+}
+
+#[test]
+fn stage_outlets_replace_normal_depth_on_the_same_faces() {
+    const CONDITIONS: &str = "/Event Conditions/Unsteady/Boundary Conditions";
+    let cores = plan::Cores {
+        one_d: 1,
+        mesh: 1,
+        rewrite: None,
+    };
+    let east = "2D: Demo Area BCLine: East";
+    let explicit = "Stage Hydrograph Use Initial Stage=";
+    for (release, tail, wanted) in [
+        (Release::V702, String::new(), "True"),
+        (Release::V702, format!("{explicit}-1\r\n"), "True"),
+        (Release::V66, String::new(), "True"),
+        (Release::V66, format!("{explicit}-1\r\n"), "True"),
+        (Release::V66, format!("{explicit}0\r\n"), "False"),
+    ] {
+        let depth = Model::new(release);
+        let mut stage = depth.clone();
+        stage.flow = stage_flow(&tail);
+        assert_eq!(stage.admit().unwrap().flow.hydrographs(), 3);
+        let (_keep, a) = compiled_plan(&depth, cores);
+        let (_keep_too, b) = compiled_plan(&stage, cores);
+        let old = a
+            .dataset(&format!("{CONDITIONS}/Normal Depths/{east}"))
+            .unwrap();
+        let new = b
+            .dataset(&format!("{CONDITIONS}/Stage Hydrographs/{east}"))
+            .unwrap();
+        assert!(b.group(&format!("{CONDITIONS}/Normal Depths")).is_err());
+        for name in ["Face Fraction", "Face Indexes", "Face Point Indexes"] {
+            let raw = |d: &hdf5_reader::Dataset| d.attribute(name).unwrap().raw_data.clone();
+            assert_eq!(raw(&old), raw(&new), "{name}");
+        }
+        let text = |name: &str| new.attribute(name).unwrap().read_string().unwrap();
+        assert_eq!(text("Use Initial Stage"), wanted);
+        assert_eq!(text("Data Type"), "INST-VAL");
+        assert_eq!(new.shape(), [4, 2]);
+        // Only 6.6 labels the water surface of a normal-depth line.
+        assert_eq!(old.attribute("BC Line WS").is_ok(), release == Release::V66);
+
+        let parameters = b.group("/Plan Data/Plan Parameters").unwrap();
+        let mode = parameters.attribute("Reproducibility Mode");
+        match release {
+            Release::V702 => assert_eq!(mode.unwrap().raw_data, 0_i32.to_le_bytes()),
+            Release::V66 => assert!(mode.is_err()),
+        }
+        let middle = format!("{CONDITIONS}/Flow Hydrographs/2D: Demo Area BCLine: Middle");
+        assert!(
+            b.dataset(&middle)
+                .unwrap()
+                .attribute("Face Indexes")
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn stage_outlets_outside_the_native_evidence_are_refused() {
+    let mut model = Model::new(Release::V702);
+    model.flow = stage_flow("Stage Hydrograph Use Initial Stage=0\r\n");
+    model.refused("no HEC-RAS 7.0.2 evidence");
+    model.flow = stage_flow("Stage Hydrograph Use Initial Stage=2\r\n");
+    model.refused("Use Initial Stage=2");
+    model.flow = stage_flow("Friction Slope=0.002,0\r\n");
+    model.refused("Friction Slope= is combined");
+    model.flow = stage_flow("Stage Hydrograph TW Check=1\r\n");
+    model.refused("TW Check=1");
+    model.flow = stage_flow("").replace("    11.5    11.5", "    11.5        ");
+    model.refused("is not a plain decimal number");
+    // A second outlet beside the stage outlet.
+    let flow = stage_flow("");
+    let at = flow.rfind("Boundary Location").unwrap();
+    let end = flow.find("Precipitation Mode").unwrap();
+    let mut two = flow.clone();
+    two.replace_range(at..end, &block("Middle", "Friction Slope=0.002,0\r\n"));
+    model.flow = two;
+    model.refused("only as the single outlet");
+    // A stage below the datum is a stage; a negative inflow is not an inflow.
+    model.flow = stage_flow("").replace("    11.5    11.5", "    -1.5    11.5");
+    let found = model.admit().unwrap();
+    let Forcing::Stage { rows, .. } = &found.flow.boundaries[1].forcing else {
+        panic!("East is not a stage outlet");
+    };
+    assert_eq!(rows[..4], [0., -1.5, 3600. / 86_400., 11.5]);
+}
+
+#[test]
+fn project_paths_keep_spaces_and_posix_separators() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("two words").join("Demo.prj");
+    let found = super::runtime_project(Release::V702, &project).unwrap();
+    assert!(found.ends_with("Demo.prj") && found.contains("two words"));
+    assert_eq!(Path::new(&found), std::path::absolute(&project).unwrap());
+    let accented = dir.path().join("caf\u{e9}").join("Demo.prj");
+    let error = super::runtime_project(Release::V702, &accented).unwrap_err();
+    assert_refusal(&*error, "not printable ASCII");
+}

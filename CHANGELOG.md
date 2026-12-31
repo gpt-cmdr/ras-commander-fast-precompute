@@ -16,6 +16,11 @@ First release. Experimental; not for regulatory use.
 - A Cargo workspace (`crates/`) on toolchain 1.99.1, edition 2024: the compiler, an HDF writer, and
   the sediment and DSS rain crates. DSS reading uses `ras-commander-fast-dss-core 0.2.0` from
   crates.io.
+- `--general-2d`: an opt-in route without pinned inputs, for one 2D diffusion-wave area compiled by
+  HEC-RAS 7.0.2 or 6.6. It supports flow hydrographs on external and internal boundary lines,
+  normal-depth outlets and stage-hydrograph outlets. Every text record and compiled table must be known
+  and consistent; anything else is refused by name with `general_2d.feature`
+  ([docs/usage.md](docs/usage.md#general-2d-route)).
 - Host-dependent core counts are resolved for the build host (`--host-processors`). A host whose
   count the engine cannot establish is refused rather than guessed.
 - Release commands: `build`, `capabilities` and the read-only `prototype inspect`. Every other

@@ -183,6 +183,95 @@ fn usage_and_version() {
     assert_eq!(run(&[]).status.code(), Some(1));
 }
 
+/// Run the general route on the demo project and expect a typed refusal and no output.
+fn general_refusal(change: impl Fn(&Path), extra: &[&str]) -> Value {
+    let model = tempfile::tempdir().unwrap();
+    let project_dir = model.path().join("two words");
+    fs::create_dir(&project_dir).unwrap();
+    let plan = project(&project_dir);
+    fs::write(project_dir.join("Demo.g01.hdf"), b"not HDF").unwrap();
+    change(&project_dir);
+    let before = snapshot(&project_dir);
+    let work = tempfile::tempdir().unwrap();
+    let out = work.path().join("bundle");
+    let mut args = vec![
+        "build".as_ref(),
+        plan.as_os_str(),
+        "--out".as_ref(),
+        out.as_os_str(),
+        "--general-2d".as_ref(),
+    ];
+    args.extend(extra.iter().map(std::ffi::OsStr::new));
+    let output = run(&args);
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+    let r = report(&output);
+    assert_eq!(r["verdict"], "refused");
+    assert_eq!(r["output_written"], false);
+    assert_eq!(r["geometry_route"]["route"], "general_2d");
+    assert_eq!(r["features"][0]["key"], "general_2d.feature");
+    assert_eq!(fs::read_dir(work.path()).unwrap().count(), 0);
+    assert_eq!(snapshot(&project_dir), before);
+    r["features"][0]["detail"].clone()
+}
+
+#[test]
+fn general_route_refuses_by_record_name_and_writes_nothing() {
+    let edit = |name: &'static str, from: &'static str, to: &'static str| {
+        move |dir: &Path| {
+            let path = dir.join(name);
+            let text = fs::read_to_string(&path).unwrap();
+            assert!(text.contains(from));
+            fs::write(path, text.replace(from, to)).unwrap();
+        }
+    };
+    for (name, from, to, wanted) in [
+        (
+            "Demo.p01",
+            "Program Version=7.00",
+            "Later=1",
+            "unknown plan record Later= on line 2",
+        ),
+        (
+            "Demo.p01",
+            "Title=Demo plan",
+            "Title=Demo\rUNET D2 Theta=0.6",
+            "plan text line 1 holds a bare carriage return inside a record",
+        ),
+        (
+            "Demo.p01",
+            "Program Version=7.00",
+            "Program Version=6.60",
+            "missing plan record K Sum by GR=",
+        ),
+        (
+            "Demo.prj",
+            "English Units",
+            "SI Units",
+            "unknown project record \"SI Units\" on line 4",
+        ),
+    ] {
+        for extra in [&[][..], &["--cores", "1", "--host-processors", "96"]] {
+            assert_eq!(general_refusal(edit(name, from, to), extra), wanted);
+        }
+    }
+}
+
+#[test]
+fn general_route_does_not_combine_with_the_pinned_routes() {
+    let model = tempfile::tempdir().unwrap();
+    let plan = project(model.path());
+    let output = run(&[
+        "capabilities".as_ref(),
+        plan.as_os_str(),
+        "--general-2d".as_ref(),
+        "--primary-geometry".as_ref(),
+        "--cores".as_ref(),
+        "1".as_ref(),
+    ]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--general-2d combines only"));
+}
+
 #[test]
 fn one_core_refuses_unpinned_and_self_asserted_geometry() {
     let model = tempfile::tempdir().unwrap();

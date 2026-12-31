@@ -290,6 +290,7 @@ pub(crate) fn read(file: &Hdf5File, area: &str) -> R<BTreeMap<String, Binding>> 
 
 /// Like [`read`], but an external line with no stored faces is bound by walking the mesh
 /// perimeter (see [`derive_chain`]).
+#[cfg_attr(not(feature = "dss"), allow(dead_code))]
 pub(crate) fn read_deriving_missing(file: &Hdf5File, area: &str) -> R<BTreeMap<String, Binding>> {
     read_bindings(file, area, false, true)
 }

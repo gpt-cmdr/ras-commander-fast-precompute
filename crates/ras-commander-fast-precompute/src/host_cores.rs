@@ -268,6 +268,86 @@ fn attribute_bytes(attr: &Value, base: &Path) -> R<Vec<u8>> {
     }
 }
 
+/// The processor count of the host a general-route bundle is built for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TargetHost {
+    pub count: u32,
+    pub source: Source,
+    /// Whether a native capture covers automatic counts on a host like this one.
+    pub observed: bool,
+}
+
+/// Host processor counts whose automatic core cards have a native capture.
+const OBSERVED_PROCESSORS: [u32; 2] = [4, REFERENCE_PROCESSORS];
+
+/// Largest processor count the general route accepts.
+const TARGET_LIMIT: u32 = 1024;
+
+/// The target host: injected, else from the environment, else this host.
+///
+/// Unlike [`host_processors`] this needs no reference host, because the general route writes
+/// authored counts and never rebases a pinned one. It therefore accepts any positive count and
+/// Linux hosts, and reports whether native evidence covers the case.
+pub fn target_host(injected: Option<u32>) -> R<TargetHost> {
+    let environment = std::env::var(HOST_PROCESSORS_ENV).ok();
+    target(injected, environment.as_deref(), active_processors)
+}
+
+fn target(
+    injected: Option<u32>,
+    environment: Option<&str>,
+    detect: impl FnOnce() -> R<(u32, bool)>,
+) -> R<TargetHost> {
+    let (count, source, observed) = match (injected, environment) {
+        (Some(count), _) => (Some(count), Source::Injected, true),
+        (None, Some(text)) => (text.trim().parse().ok(), Source::Environment, true),
+        (None, None) => {
+            let (count, observed) = detect()?;
+            (Some(count), Source::Detected, observed)
+        }
+    };
+    match count.filter(|count| (1..=TARGET_LIMIT).contains(count)) {
+        Some(count) => Ok(TargetHost {
+            count,
+            source,
+            observed: observed && OBSERVED_PROCESSORS.contains(&count),
+        }),
+        None => Err(invalid(&format!(
+            "host processor count must be from 1 to {TARGET_LIMIT}; pass --host-processors or set \
+             {HOST_PROCESSORS_ENV}"
+        ))
+        .into()),
+    }
+}
+
+/// Processors online on this host, whatever this process may use, and whether native captures
+/// cover its topology.
+fn active_processors() -> R<(u32, bool)> {
+    if cfg!(windows) {
+        let topology = detect()?;
+        return Ok((topology.active_processors, from_topology(topology).is_ok()));
+    }
+    let listed = fs::read_to_string("/sys/devices/system/cpu/online")
+        .ok()
+        .and_then(|text| online(text.trim()));
+    match listed {
+        Some(count) => Ok((count, false)),
+        None => Ok((
+            std::thread::available_parallelism()?.get().try_into()?,
+            false,
+        )),
+    }
+}
+
+/// Count a kernel processor list such as `0-3,8`.
+fn online(text: &str) -> Option<u32> {
+    text.split(',').try_fold(0u32, |total, part| {
+        let (first, last) = part.split_once('-').unwrap_or((part, part));
+        let (first, last): (u32, u32) = (first.parse().ok()?, last.parse().ok()?);
+        total.checked_add(last.checked_sub(first)?.checked_add(1)?)
+    })
+}
+
 /// Detect this host's processor topology.
 pub fn detect() -> R<Topology> {
     imp::detect()
@@ -420,6 +500,38 @@ mod tests {
             }
         );
         Ok(())
+    }
+
+    #[test]
+    fn a_target_host_may_have_any_positive_count() -> R<()> {
+        let never = || -> R<(u32, bool)> { Err(invalid("detection must not run").into()) };
+        let host = target(Some(16), Some("4"), never)?;
+        assert_eq!((host.count, host.source), (16, Source::Injected));
+        assert!(!host.observed);
+        assert!(!target(Some(6), None, never)?.observed);
+        let host = target(None, Some(" 4 "), never)?;
+        assert_eq!((host.count, host.source), (4, Source::Environment));
+        assert!(host.observed);
+        let host = target(None, None, || Ok((48, false)))?;
+        assert_eq!((host.count, host.source), (48, Source::Detected));
+        for (injected, environment) in [(Some(0), None), (None, Some("0")), (None, Some("x"))] {
+            let error = target(injected, environment, never)
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("--host-processors"), "{error}");
+        }
+        assert!(target_host(None)?.count >= 1);
+        Ok(())
+    }
+
+    #[test]
+    fn kernel_processor_lists_are_counted() {
+        assert_eq!(online("0-7"), Some(8));
+        assert_eq!(online("0"), Some(1));
+        assert_eq!(online("0-3,8,10-11"), Some(7));
+        for bad in ["", "3-1", "a", "0-"] {
+            assert_eq!(online(bad), None, "{bad}");
+        }
     }
 
     #[cfg(windows)]

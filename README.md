@@ -63,6 +63,20 @@ models, each by one float32 step. Both CLI reports flag this under
 `geometry_route.admission.validation_limit`. A successful build does not qualify a
 downstream solve.
 
+## General 2D route
+
+`--general-2d` builds plans that have no qualified profile, when every feature they use is supported: one 2D
+diffusion-wave area, inline flow hydrographs, normal-depth or stage outlets, and geometry compiled by
+HEC-RAS 7.0.2 or 6.6.
+
+```text
+fast-precompute build Project.p01 --general-2d --out NEW_DIR
+```
+
+It checks every text record and every compiled table, and refuses by name anything it does not know. Six
+native bundles of one model match exactly. That does not qualify other models. See
+[usage](docs/usage.md#general-2d-route) and [known gaps](docs/known-gaps.md#general-2d-route).
+
 ## What is qualified
 
 In the 7.x release table below, a plan is supported only when its project, plan number and every fingerprinted input revision match
@@ -95,7 +109,8 @@ retained receipt reads `unmeasured`.
 
 `capabilities` and `build` exit with code 3 and write nothing for:
 
-- Any project or plan without a qualified profile (`profile.unqualified`).
+- Any project or plan without a qualified profile (`profile.unqualified`), unless `--general-2d` is given and
+  every feature is supported (`general_2d.feature`).
 - A qualified plan whose plan, flow, geometry text, geometry cache, project file or DSS input
   differs from the fingerprinted revision (`input.fingerprint`, `input.revision`). This includes
   the distributed caches that ship in the example archive where they differ from the qualified

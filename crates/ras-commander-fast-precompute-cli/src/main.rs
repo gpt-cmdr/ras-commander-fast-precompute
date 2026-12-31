@@ -6,7 +6,7 @@
 mod plan;
 
 use plan::{PlanRef, Snapshot};
-use ras_commander_fast_precompute::host_cores;
+use ras_commander_fast_precompute::{General2dOptions, Refusal, build_general_2d, host_cores};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::ffi::OsString;
@@ -37,6 +37,9 @@ USAGE:
       beside DIR and renamed into place only when complete; DIR must not exist. Inputs are
       never modified. Prints a JSON report (schema fast-precompute-build/v1). Exit 3 when
       refused; nothing is written.
+  fast-precompute capabilities <PLAN> --general-2d [--writer PATH] [--report FILE] [--cores N] [--host-processors N]
+  fast-precompute build <PLAN> --out <DIR> --general-2d [--writer PATH] [--report FILE] [--cores N] [--host-processors N]
+      The same for the general 2D route, which has no pinned plan. See below.
   fast-precompute prototype inspect <PROJECT.prj> <PLAN_NUMBER>
       Print the input manifest (paths, sizes and SHA-256 of the plan's source files) as JSON.
       Read-only. Every other `prototype` command writes component-only output and is refused.
@@ -62,6 +65,14 @@ HEC-RAS 7.0.2 does. Default: $FAST_PRECOMPUTE_HOST_PROCESSORS, else this host's 
 processors. Qualified for 1..=8 processors on single-group Windows hosts without simultaneous
 multithreading; other hosts refuse unless N is given. Every report records the count and its
 source.
+
+--general-2d accepts any plan inside one feature set instead of a pinned plan: a single 2D
+flow area with the diffusion wave equations, inline flow hydrographs on external or internal
+boundary lines, normal-depth outlets or one stage-hydrograph outlet, fixed or Courant time
+steps, and geometry compiled by HEC-RAS 7.0.2 or 6.6. Every text record and every compiled
+geometry table must be known and consistent. Anything else is refused by name with key
+general_2d.feature. With it, --cores N sets every core card in the plan HDF and in the bundle's
+plan copy (6.6: only 1), and --host-processors accepts any positive N on Windows and Linux.
 
 --writer selects the HDF writer executable. Default: $FAST_PRECOMPUTE_HDF_WRITER, else
 fast-precompute-hdf-writer next to this executable.
@@ -116,6 +127,7 @@ struct Args {
     frozen_geometry_ledger: Option<PathBuf>,
     primary_geometry: bool,
     host_processors: Option<u32>,
+    general_2d: bool,
 }
 
 impl Args {
@@ -142,6 +154,7 @@ impl Args {
                             .ok_or("--cores needs a positive integer")?,
                     );
                 }
+                Some("--general-2d") => args.general_2d = true,
                 Some("--primary-geometry") => args.primary_geometry = true,
                 Some("--host-processors") => {
                     let count = value("--host-processors")?;
@@ -167,6 +180,13 @@ impl Args {
         }
         if args.positional.is_empty() || args.positional.len() > 2 {
             return Err("expected <PLAN> or <PROJECT.prj> <PLAN_NUMBER>".into());
+        }
+        if args.general_2d
+            && (args.geometry_refresh.is_some()
+                || args.frozen_geometry_ledger.is_some()
+                || args.primary_geometry)
+        {
+            return Err("--general-2d combines only with --cores and --host-processors".into());
         }
         if args.geometry_refresh.is_some() && args.cores != Some(1) {
             return Err("--geometry-refresh requires --cores 1".into());
@@ -281,11 +301,18 @@ fn one_line(message: &str) -> String {
     message.lines().next().unwrap_or("").trim().to_string()
 }
 
+impl Outcome {
+    /// A refusal whose key follows from its wording.
+    fn refused(message: String) -> Self {
+        Self::Refused(refusal_key(&message), message)
+    }
+}
+
 enum Outcome {
     /// Built and verified: (staged bundle directory, receipt).
     Built(PathBuf, Value),
-    /// The plan or inputs were refused.
-    Refused(String),
+    /// The plan or inputs were refused: (feature key, message).
+    Refused(&'static str, String),
     /// Missing or unreadable input, or a usage problem.
     Invalid(String),
 }
@@ -378,13 +405,24 @@ fn build_staged(
             ledger.as_os_str().to_owned(),
         ]);
     }
-    let (result, geometry_route) = compile_geometry(args, |primary| {
-        let mut invocation = command.clone();
-        if primary {
-            invocation.push(OsString::from("--primary-geometry"));
-        }
-        ras_commander_fast_precompute::run(invocation)
-    });
+    let (result, geometry_route) = if args.general_2d {
+        let options = General2dOptions {
+            cores: args.cores,
+            host_processors: args.host_processors,
+        };
+        (
+            build_general_2d(&plan.project, &plan.number, writer, &bundle, &options),
+            json!({"route": "general_2d", "requested_cores": args.cores}),
+        )
+    } else {
+        compile_geometry(args, |primary| {
+            let mut invocation = command.clone();
+            if primary {
+                invocation.push(OsString::from("--primary-geometry"));
+            }
+            ras_commander_fast_precompute::run(invocation)
+        })
+    };
     let after = Snapshot::take(&plan.project_dir)?;
     if before != after {
         return Ok((
@@ -400,7 +438,10 @@ fn build_staged(
             let message = e.to_string();
             match e.downcast_ref::<io::Error>().map(io::Error::kind) {
                 Some(io::ErrorKind::NotFound) => Outcome::Invalid(message),
-                _ => Outcome::Refused(message),
+                _ => match e.downcast_ref::<Refusal>() {
+                    Some(refusal) => Outcome::Refused(refusal.key, message),
+                    None => Outcome::refused(message),
+                },
             }
         }
         Ok(()) => match verify_bundle(&bundle, plan) {
@@ -408,10 +449,10 @@ fn build_staged(
                 if geometry_route["route"] == "primary"
                     && receipt.get("primary_geometry_admission").is_none() =>
             {
-                Outcome::Refused("compiler did not record primary geometry admission".into())
+                Outcome::refused("compiler did not record primary geometry admission".into())
             }
             Ok(receipt) => Outcome::Built(bundle, receipt),
-            Err(message) => Outcome::Refused(message),
+            Err(message) => Outcome::refused(message),
         },
     };
     Ok((stage, outcome, geometry_route))
@@ -483,7 +524,8 @@ fn geometry_source(receipt: &Value) -> Value {
 /// Fix an injected host processor count before building. Detection is deferred until a plan
 /// schema reaches the HDF writer, so plan and input refusals keep their own reasons.
 fn inject_host(args: &Args) -> Result<(), String> {
-    match args.host_processors {
+    // The general route resolves its own target host and records it in the receipt.
+    match args.host_processors.filter(|_| !args.general_2d) {
         Some(count) => host_cores::set_host_processors(count)
             .map(|_| ())
             .map_err(|e| e.to_string()),
@@ -497,6 +539,18 @@ fn host_report() -> Value {
         json!({"count": host.count, "source": host.source.as_str(),
                "reference": host_cores::REFERENCE_PROCESSORS})
     })
+}
+
+/// [`host_report`], or the target host a general-route receipt records.
+fn receipt_host(receipt: &Value) -> Value {
+    match receipt.get("cores") {
+        Some(cores) => json!({
+            "count": cores["target_processors"],
+            "source": cores["source"],
+            "native_evidence": cores["native_evidence"],
+        }),
+        None => host_report(),
+    }
 }
 
 /// Emit a refusal for a host whose core resolution is not qualified.
@@ -513,8 +567,8 @@ fn refuse_host(schema: &str, plan: &PlanRef, args: &Args, message: &str) -> Exit
     }
 }
 
-fn refused_feature(message: &str) -> Value {
-    json!({"key": refusal_key(message), "support": "refused", "detail": one_line(message)})
+fn refused_feature(key: &str, message: &str) -> Value {
+    json!({"key": key, "support": "refused", "detail": one_line(message)})
 }
 
 fn capabilities(args: &Args) -> ExitCode {
@@ -552,6 +606,7 @@ fn capabilities(args: &Args) -> ExitCode {
         Outcome::Built(_, receipt) => {
             let profile = receipt.get("profile").cloned().unwrap_or(Value::Null);
             report["verdict"] = json!("supported");
+            report["host_processors"] = receipt_host(&receipt);
             report["profile"] = profile.clone();
             report["geometry_source"] = geometry_source(&receipt);
             if let Some(admission) = receipt
@@ -560,17 +615,26 @@ fn capabilities(args: &Args) -> ExitCode {
             {
                 report["geometry_route"]["admission"] = admission.clone();
             }
-            report["features"] = json!([{
-                "key": "profile.qualified",
-                "support": "supported",
-                "detail": format!("matched qualified profile {}", profile.as_str().unwrap_or("(unnamed)")),
-            }]);
+            let name = profile.as_str().unwrap_or("(unnamed)");
+            report["features"] = if args.general_2d {
+                json!([{
+                    "key": "general_2d.feature",
+                    "support": "supported",
+                    "detail": format!("every record and table is inside the feature set {name}"),
+                }])
+            } else {
+                json!([{
+                    "key": "profile.qualified",
+                    "support": "supported",
+                    "detail": format!("matched qualified profile {name}"),
+                }])
+            };
             ExitCode::SUCCESS
         }
-        Outcome::Refused(message) => {
+        Outcome::Refused(key, message) => {
             eprintln!("refused: {}", one_line(&message));
             report["verdict"] = json!("refused");
-            report["features"] = json!([refused_feature(&message)]);
+            report["features"] = json!([refused_feature(key, &message)]);
             ExitCode::from(EXIT_REFUSED)
         }
         Outcome::Invalid(message) => {
@@ -633,6 +697,7 @@ fn build(args: &Args) -> ExitCode {
         Outcome::Built(bundle, receipt) => match fs::rename(&bundle, &out) {
             Ok(()) => {
                 report["verdict"] = json!("written");
+                report["host_processors"] = receipt_host(&receipt);
                 report["output_written"] = json!(true);
                 report["output"] = json!(out.display().to_string());
                 report["profile"] = receipt.get("profile").cloned().unwrap_or(Value::Null);
@@ -651,11 +716,11 @@ fn build(args: &Args) -> ExitCode {
             }
             Err(e) => return fail(1, format!("could not publish {}: {e}", out.display())),
         },
-        Outcome::Refused(message) => {
+        Outcome::Refused(key, message) => {
             eprintln!("refused: {}", one_line(&message));
             report["verdict"] = json!("refused");
             report["output_written"] = json!(false);
-            report["features"] = json!([refused_feature(&message)]);
+            report["features"] = json!([refused_feature(key, &message)]);
             ExitCode::from(EXIT_REFUSED)
         }
         Outcome::Invalid(message) => {

@@ -76,6 +76,7 @@ mod encroachment_plan;
 mod external_faces;
 mod frozen_geometry;
 mod gate_user_curve;
+mod general_2d;
 mod geometry_source;
 mod grid_weights;
 mod groundwater_interac;
@@ -183,6 +184,7 @@ mod weise_plan;
 mod weise_sediment;
 mod weise_sidecar;
 
+pub use general_2d::{Options as General2dOptions, Refusal, build_general_2d};
 pub use structure_edit_clamp::geometry_time_refusal_message;
 /// Start of the refusal that only the missing native Toro Negro Upper capture can lift.
 pub use toro_negro_upper_plan::PENDING_NATIVE_PREFIX;
@@ -1105,6 +1107,11 @@ fn invoke_writer(writer: &Path, args: &[&Path]) -> R<()> {
     {
         host_cores::rebase_schema_file(schema, host_cores::host_processors()?.count)?;
     }
+    run_writer(writer, args)
+}
+
+/// Run the HDF writer on a schema whose core counts are already final.
+fn run_writer(writer: &Path, args: &[&Path]) -> R<()> {
     let status = std::process::Command::new(writer).args(args).status()?;
     if !status.success() {
         return Err(invalid(&format!("HDF writer failed with {status}")).into());

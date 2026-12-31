@@ -67,6 +67,53 @@ Rules:
   and fails if anything changed.
 - The build report (`fast-precompute-build/v1`) lists each output with its size and SHA-256.
 
+## General 2D route
+
+`--general-2d` accepts any plan inside one feature set. It has no pinned project, plan or fingerprint.
+
+```text
+fast-precompute capabilities Project.p01 --general-2d
+fast-precompute build Project.p01 --general-2d --out NEW_DIR
+```
+
+**Supported.** One 2D flow area with the diffusion wave equations, in US Customary units, with geometry
+compiled by HEC-RAS 7.0.2 or 6.6. The bundle is written for the release that compiled the geometry.
+
+| Part | Accepted |
+| --- | --- |
+| Inflows | Inline `Flow Hydrograph=` ordinates, constant or varying, on external and internal boundary lines |
+| Outlets | One or more normal-depth lines, or one `Stage Hydrograph=` line |
+| `Stage Hydrograph Use Initial Stage` | Absent or `-1` in 7.0.2; absent, `-1` or `0` in 6.6 |
+| Time step | Fixed, or by the representative-length Courant number |
+| Warm-up | `UNET D2 TotalICTime`, `UNET D2 RampUpFraction` and the `UNET` warm-up cards |
+| Cores | 7.0.2: any count up to the target host's. 6.6: automatic, or 1 |
+| Project path | Printable ASCII, spaces included. 7.0.2 also accepts POSIX paths |
+| Geometry source | `.gNN.hdf` from HEC-RAS, or from `ras-preprocess build-hdf` |
+
+**Refused.** Everything else, with exit code 3 and the key `general_2d.feature` (`host.processors` for a
+core count). Nothing is written. The report names the record, table or attribute. The checks are:
+
+- Every record of the project, plan, flow and geometry text is on a known list with a supported value.
+  An unknown or repeated record, or a bare carriage return or other control character, is refused.
+- Every group, attribute and dataset of the compiled geometry is known, with its native type and shape.
+- The compiled mesh, settings, roughness and hydraulic tables agree with the geometry text and with each
+  other.
+- The faces of an external boundary line are the perimeter faces its authored polyline covers. The cells
+  of an internal line are the cells its polyline crosses.
+- Titles do not start with a section heading of the sidecars, because the solver finds sections by heading.
+
+**Core counts.** HEC-RAS 7.0.2 writes the host's processor count for an automatic core card (`0`). The
+route takes that count from `--host-processors N`, then `FAST_PRECOMPUTE_HOST_PROCESSORS`, then the build
+host, on Windows and Linux, with no upper limit of 8. A card above the count is refused, not clamped.
+`--cores N` sets every core card, in the plan HDF and in the bundle's plan copy. HEC-RAS 6.6 keeps an
+automatic card as `0`.
+
+**6.6 project path.** The 6.6 boundary sidecar holds an absolute Windows path. On another system, set
+`FAST_PRECOMPUTE_66_PROJECT_FILENAME` as for the pinned 6.6 route.
+
+The evidence and its limits are in
+[validation.md](validation.md#general-2d-route) and [known-gaps.md](known-gaps.md#general-2d-route).
+
 ## Copy the project with its modified times
 
 HEC-RAS 7.0.2 writes the geometry text file's modified time into the geometry HDF as `Geometry Time` (and
@@ -131,6 +178,8 @@ different host from the one that builds it. `N` must be between 1 and 8. Detecti
 group, more than 8 processors, or a non-Windows operating system; on those hosts, give `N`. Every
 report records the count and its source (`injected`, `environment` or `detected`) under
 `host_processors`.
+
+`--general-2d` resolves core counts differently; see [General 2D route](#general-2d-route).
 
 The rule is `min(value, N)` applied to values qualified on 8-processor hosts. Native behavior has
 been observed at 8 and 4 processors. See [known-gaps.md](known-gaps.md#host-dependent-core-counts)
