@@ -157,6 +157,12 @@ fn location<'a>(value: &'a str, area: &str, line: usize) -> R<&'a str> {
     Ok(name)
 }
 
+/// Hours with up to three decimals.
+pub(super) fn hours(seconds: i64) -> String {
+    let text = format!("{:.3}", seconds as f64 / 3600.);
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
 /// Ordinates of one series: ten eight-character fields to a row.
 fn series(
     key: &str,
@@ -169,7 +175,7 @@ fn series(
     let value = header.card().map_or("", |(_, value)| value).trim();
     let count = count("flow record", key, value)?;
     let first = *at;
-    fixed_rows(&scope, rows, at, count, 8, 10)?
+    fixed_rows(&scope, rows, at, count, 8, 10, false)?
         .into_iter()
         .enumerate()
         .map(|(index, exact)| {
@@ -233,8 +239,12 @@ fn block(
     let duration = (plan.end - plan.start).num_seconds();
     if duration % step != 0 || values.len() as i64 != duration / step + 1 {
         return refuse(format!(
-            "{scope}: {kind}={} ordinates do not cover the simulation window exactly",
-            values.len()
+            "{scope}: {kind}={} ordinates do not cover the simulation window exactly: at \
+             Interval={} they span {} hours, the window is {} hours",
+            values.len(),
+            cards.need(&scope, "Interval")?,
+            hours((values.len() as i64 - 1) * step),
+            hours(duration)
         ));
     }
     let rows = values

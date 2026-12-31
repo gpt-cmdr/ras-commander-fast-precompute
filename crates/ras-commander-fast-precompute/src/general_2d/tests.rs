@@ -1582,6 +1582,172 @@ fn an_internal_line_visits_each_cell_and_face_once_and_in_order() {
     ]);
 }
 
+/// Records as HEC-RAS 6.3.1 saves them, from a public HEC example: surface line rows padded to 48
+/// characters, no minimum length ratio, and the face roughness switch written out.
+fn saved_by_631(text: &str) -> String {
+    let surface = coordinates("Storage Area Surface Line", &RING, 1);
+    let padded: String = surface
+        .split_inclusive("\r\n")
+        .map(|line| match line.strip_suffix("\r\n") {
+            Some(row) if !row.contains('=') => format!("{row:<48}\r\n"),
+            _ => line.to_owned(),
+        })
+        .collect();
+    let (ratio, switch) = (
+        "2D Face Min Length Ratio=0.05\r\n",
+        "2D Multiple Face Mann n=0\r\n",
+    );
+    for part in [&surface, ratio] {
+        assert_eq!(text.matches(part).count(), 1, "{part}");
+    }
+    text.replace(&surface, &padded).replace(ratio, switch)
+}
+
+#[test]
+fn geometry_text_saved_by_631_is_read_as_it_stands() {
+    for release in [Release::V702, Release::V66] {
+        let mut model = Model::new(release);
+        model.geometry = saved_by_631(&model.geometry);
+        model.admit().unwrap();
+    }
+}
+
+#[test]
+fn a_surface_line_row_may_end_in_spaces_only() {
+    // The rows as the file holds them, spaces included.
+    let row = "              0.              1.                ";
+    let head =
+        "Storage Area Surface Line= 4 \r\n              0.              0.                \r\n";
+    let tail = "              1.              1.                \r\n              1.              0.                \r\n";
+    let read = |row: &str| -> R<Vec<f64>> {
+        let text = format!("{head}{row}\r\n{tail}");
+        let document = Document::decode("geometry", text.into_bytes())?;
+        let rows = super::text::records(&document, "BEGIN", "END")?;
+        super::text::fixed_rows("record", &rows, &mut 1, 8, 16, 2, true)
+    };
+    let points = [0., 0., 0., 1., 1., 1., 1., 0.];
+    assert_eq!(read(row).unwrap(), points);
+    assert_eq!(read(&row[..32]).unwrap(), points);
+    for broken in [
+        "              0.              1.               7",
+        "              0.              1.      1.        ",
+        "              0.              1.               \u{a0}",
+        // A row cut inside its last field, and one with a blank last field.
+        "              0.              ",
+        "              0.                                ",
+    ] {
+        let error = read(broken).unwrap_err();
+        assert!(error.is::<super::Refusal>(), "{broken:?}: {error}");
+    }
+    // Tabs are control characters, and flow ordinates have no padding in native files.
+    assert_refusal(
+        &*read(&format!("{}\t", &row[..47])).unwrap_err(),
+        "control character",
+    );
+    let mut model = Model::new(Release::V702);
+    model.flow = model
+        .flow
+        .replacen("     100\r\n", "     100        \r\n", 1);
+    model.refused("expected 4 fields of 8 characters");
+}
+
+#[test]
+fn absent_or_zero_area_records_must_agree_with_the_compiled_geometry() {
+    let mut base = Model::new(Release::V702);
+    base.geometry = saved_by_631(&base.geometry);
+    let settings = "/Geometry/2D Flow Areas/Attributes";
+    let ratio = "2D Face Min Length Ratio (no record, so the default) is 0.05";
+    let changes: [(&str, &dyn Fn(&mut Model)); 6] = [
+        (ratio, &|m| {
+            m.table(settings).cells[11] = N(0.1);
+        }),
+        (ratio, &|m| {
+            m.attr(AREA, "Min Face Length Ratio", "f4", vec![N(0.1)]);
+        }),
+        ("Multiple Face Mann n on", &|m| {
+            m.table(settings).cells[3] = N(1.);
+        }),
+        ("Multiple Face Mann n on", &|m| {
+            m.attr(AREA, "Multiple Face Mann n", "u1", vec![N(1.)]);
+        }),
+        ("2D Multiple Face Mann n=-1 is not supported", &|m| {
+            m.geometry = m.geometry.replace("Face Mann n=0", "Face Mann n=-1");
+        }),
+        ("found \"2D Multiple Face Mann n=0\"", &|m| {
+            let card = "2D Multiple Face Mann n=0\r\n";
+            m.geometry = m.geometry.replace(card, &card.repeat(2));
+        }),
+    ];
+    for (wanted, change) in changes {
+        let mut model = base.clone();
+        change(&mut model);
+        model.refused(wanted);
+    }
+    // Each record stands on its own.
+    for (from, to) in [
+        ("2D Multiple Face Mann n=0\r\n", ""),
+        (
+            "2D Multiple Face Mann n=0\r\n",
+            "2D Face Min Length Ratio=0.05\r\n2D Multiple Face Mann n=0\r\n",
+        ),
+    ] {
+        let mut model = base.clone();
+        model.geometry = model.geometry.replace(from, to);
+        model.admit().unwrap();
+    }
+}
+
+#[test]
+fn the_post_processor_switch_changes_no_solver_input() {
+    // The records as HEC-RAS writes them, with their trailing spaces.
+    let text = |card: &str| {
+        let base = plan_text();
+        let found = base.replace(
+            "Run Sediment= 0\r\n",
+            &format!("{card}\r\nRun Sediment= 0\r\n"),
+        );
+        assert_ne!(base, found);
+        found
+    };
+    let (off, on) = (text("Run PostProcess= 0 "), text("Run PostProcess=-1 "));
+    let outputs = |text: &str| {
+        let plan = parse_plan(text).unwrap();
+        let sidecars = [Release::V702, Release::V66].map(|release| {
+            (
+                decks::execution(release, &plan, 5, ("0.3", "0.1")).unwrap(),
+                decks::boundary(release, &plan, "Demo", "Demo.dss", 2),
+            )
+        });
+        // The plan HDF is written from this structure alone. It also holds the lines of the core cards.
+        (format!("{plan:?}"), sidecars)
+    };
+    assert_eq!(outputs(&off).1, outputs(&plan_text()).1);
+    assert_eq!(outputs(&on), outputs(&off));
+    // The plan copy keeps the author's record.
+    let copy = plan::staged(&parse_plan(&on).unwrap(), on.as_bytes(), None).unwrap();
+    assert_eq!(copy, on.as_bytes());
+
+    for release in [Release::V702, Release::V66] {
+        let mut model = Model::new(release);
+        model.plan = on.clone();
+        model.admit().unwrap();
+        for value in ["1", "-2", "True", ""] {
+            model.plan = text(&format!("Run PostProcess={value}"));
+            model.refused("Run PostProcess=");
+        }
+    }
+}
+
+#[test]
+fn a_hydrograph_that_misses_the_window_is_reported_in_hours() {
+    let mut model = Model::new(Release::V702);
+    model.plan = model.plan.replace("01JAN2020,0300", "01JAN2020,2400");
+    model.refused("Flow Hydrograph=4 ordinates do not cover the simulation window exactly: at Interval=1HOUR they span 3 hours, the window is 24 hours");
+    for (seconds, text) in [(0, "0"), (1800, "0.5"), (8400, "2.333"), (36_000, "10")] {
+        assert_eq!(super::flow::hours(seconds), text);
+    }
+}
+
 /// Give the internal line another course, other cells with their end stations, and a face chain.
 fn move_middle(line: [[f64; 2]; 2], cells: &[(i32, f64)], chain: &[[f64; 2]]) -> Model {
     let mut m = Model::new(Release::V702);

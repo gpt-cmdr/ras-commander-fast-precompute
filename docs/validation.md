@@ -43,6 +43,21 @@ Rules found in these captures:
 - **Unmeasured.** `Use Initial Stage=0` writes `False` in 6.6. This rests on a recorded observation of a 6.6 run,
   not on a capture compared here.
 
+Two input variants were captured in 7.0.2 and in 6.6, with one processor per run. They have no retained receipt:
+
+- **`Run PostProcess=-1` against `0`.** The two native runs of each release differ only in dates and times and in
+  the paths that name the capture folder. In 7.0.2 both sidecars are byte-identical. In 6.6 the execution sidecar
+  is, and the boundary sidecar differs in its absolute DSS path. Neither release writes the switch to the plan HDF.
+- **Geometry text as 6.3.1 saves it** against the same text as 7.0.2 saves it: coordinate rows padded to 48
+  characters, `2D Multiple Face Mann n=0`, and no `2D Face Min Length Ratio=`. Compiled from text alone, the two
+  geometries and pre-solve files hold the same values, with a ratio of `0.05` and the switch off. The two differ only
+  in dates and paths.
+
+In both releases the bundle built here from the `-1` plan matched its native files under the same exceptions. The
+6.3.1 text was also built here, with a geometry that has a land cover layer, and matched the native bundle of the
+7.0.2 text apart from the folder path. The text-only geometries have no layer, and this route
+[refuses them](known-gaps.md#general-2d-route).
+
 Two further checks have no retained receipt and are `unmeasured`: a geometry built from text only with
 fast-mesh 0.2.0 and fast-preprocess 0.3.0 gave the same sidecars, plan data and event conditions as the
 native capture, apart from the project path; and fast-unsteady 0.7.0 opened and completed a

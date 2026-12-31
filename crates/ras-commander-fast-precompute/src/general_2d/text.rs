@@ -212,7 +212,7 @@ pub(super) fn positive_f32(text: &str) -> Option<f32> {
 /// Fixed-width rows of numbers, as HEC-RAS writes coordinate and ordinate tables.
 ///
 /// `count` values of `width` characters follow, `per_row` to a row. Every row but the last is
-/// full, and the last holds exactly the remainder.
+/// full, and the last holds exactly the remainder. With `padded`, spaces may follow the last field.
 pub(super) fn fixed_rows(
     scope: &str,
     rows: &[Record<'_>],
@@ -220,6 +220,7 @@ pub(super) fn fixed_rows(
     count: usize,
     width: usize,
     per_row: usize,
+    padded: bool,
 ) -> R<Vec<f64>> {
     let mut out = Vec::with_capacity(count.min(1 << 22));
     while out.len() < count {
@@ -230,7 +231,11 @@ pub(super) fn fixed_rows(
             ));
         };
         let expected = (count - out.len()).min(per_row);
-        if row.text.len() != expected * width {
+        // Records are ASCII, so the split is on a character boundary.
+        let filled = row.text.split_at_checked(expected * width);
+        if !filled
+            .is_some_and(|(_, rest)| rest.is_empty() || (padded && rest.bytes().all(|b| b == b' ')))
+        {
             return refuse(format!(
                 "{scope} line {}: expected {expected} fields of {width} characters",
                 row.line + 1

@@ -111,6 +111,10 @@ is six native bundles of one model, so these limits apply:
   and pipes are refused.
 - **Not in the feature set:** DSS or gridded inputs, precipitation, wind, restart files, sediment, water
   quality, non-Newtonian flow, turbulence, the shallow water equations, several 2D areas and SI units.
+- **Native geometry without a land cover layer** is refused. HEC-RAS then writes no `Property Tables LC Hash`, which
+  this route requires.
+- **Order of the 2D area records.** They must come in the order that HEC-RAS 6.3.1 and 7.0.2 write them. Geometry text
+  with `2D Face Min Length Ratio=` before `2D Face Area Laminar Depth=`, or with `2D Composite LC=`, is refused.
 - **Geometry from fast-preprocess** is held to the same checks as native geometry. One model was built
   from text only, with fast-mesh 0.2.0 and fast-preprocess 0.3.0. Its geometry differs from the native file, so the
   bundle does too. Internal boundary lines have not been tested in such a file.

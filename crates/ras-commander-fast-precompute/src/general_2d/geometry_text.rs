@@ -38,6 +38,8 @@ pub(super) struct Area {
     pub(super) mannings: f64,
     /// The seven `2D ...` table settings, in [`TABLE_SETTINGS`] order.
     pub(super) settings: [f64; 7],
+    /// The text has no `2D Face Min Length Ratio=`, so the last setting is the default.
+    pub(super) default_ratio: bool,
 }
 
 pub(super) const TABLE_SETTINGS: [&str; 7] = [
@@ -49,6 +51,9 @@ pub(super) const TABLE_SETTINGS: [&str; 7] = [
     "2D Face Area Laminar Depth",
     "2D Face Min Length Ratio",
 ];
+
+/// What HEC-RAS 6.6 and 7.0.2 compile for text without `2D Face Min Length Ratio=`, as 6.3.1 saves it.
+const MIN_LENGTH_RATIO: f64 = 0.05;
 
 #[derive(Debug)]
 pub(super) struct Breakline {
@@ -176,6 +181,7 @@ impl<'a> Reader<'a> {
             2 * n,
             16,
             2 * points_per_row,
+            true, // HEC-RAS 5.0 to 6.7 pad `Storage Area Surface Line` rows to 48 characters.
         )?;
         Ok(values.as_chunks::<2>().0.to_vec())
     }
@@ -241,9 +247,18 @@ fn area(reader: &mut Reader<'_>) -> R<Area> {
         ));
     };
     let mannings = reader.number("Storage Area Mannings", 0.001, 10.0)?;
-    let mut settings = [0.0; 7];
-    for (slot, key) in settings.iter_mut().zip(TABLE_SETTINGS) {
+    let mut settings = [MIN_LENGTH_RATIO; 7];
+    for (slot, key) in settings.iter_mut().zip(TABLE_SETTINGS).take(6) {
         *slot = reader.number(key, 0.0, 100.0)?;
+    }
+    let default_ratio = reader.peek() != Some(TABLE_SETTINGS[6]);
+    if !default_ratio {
+        settings[6] = reader.number(TABLE_SETTINGS[6], 0.0, 100.0)?;
+    }
+    // Written as 0 by some releases and left out by others. Checked against the compiled switch.
+    const MULTIPLE: &str = "2D Multiple Face Mann n";
+    if reader.peek() == Some(MULTIPLE) {
+        reader.exact(MULTIPLE, &["0"])?;
     }
     Ok(Area {
         name,
@@ -253,6 +268,7 @@ fn area(reader: &mut Reader<'_>) -> R<Area> {
         generation,
         mannings,
         settings,
+        default_ratio,
     })
 }
 

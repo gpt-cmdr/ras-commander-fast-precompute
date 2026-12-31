@@ -93,7 +93,7 @@ const REQUIRED: &[(&str, Rule)] = &[
     ("HDF Fixed Rows", Number(1.0)),
 ];
 
-/// Records that may be absent. Switches must be off when present.
+/// Records that may be absent. Switches that would reach the solver must be off when present.
 const OPTIONAL: &[(&str, Rule)] = &[
     ("Log Output Level", Number(0.0)),
     ("Global Vel Dist", List("0,0,0")),
@@ -108,7 +108,8 @@ const OPTIONAL: &[(&str, Rule)] = &[
     ("Computation Time Step Max Doubling", Used),
     ("Computation Time Step Max Halving", Used),
     ("Computation Time Step Residence Courant", Number(0.0)),
-    ("Run PostProcess", Number(0.0)),
+    // Asks HEC-RAS to post-process after the solve. In 6.6 and 7.0.2 no pre-solve file records it.
+    ("Run PostProcess", Text(&["0", "-1"])),
     ("Run RASMapper", Number(0.0)),
     ("UNET Use Existing IB Tables", Dormant),
     ("UNET WindReference", Dormant),

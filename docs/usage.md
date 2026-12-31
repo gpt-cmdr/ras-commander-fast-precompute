@@ -91,6 +91,7 @@ compiled by HEC-RAS 7.0.2 or 6.6. The bundle is written for the release that com
 | Time step | Fixed, or by the representative-length Courant number |
 | Warm-up | `UNET D2 TotalICTime`, `UNET D2 RampUpFraction` and the `UNET` warm-up cards |
 | Cores | 7.0.2: any count up to the target host's. 6.6: automatic, or 1 |
+| `Run PostProcess` | Absent, `0` or `-1` |
 | Project path | Printable ASCII, spaces included. 7.0.2 also accepts POSIX paths |
 | Geometry source | `.gNN.hdf` from HEC-RAS, or from `ras-preprocess build-hdf` |
 
@@ -102,7 +103,8 @@ refusal; it exits with 2. The checks are:
 - **Text.** Every record of the project, plan, flow and geometry text is on a known list with a supported
   value. An unknown or repeated record, or a bare carriage return or other control character, is refused.
   A mesh setting must be valid in the global records and in the area records, although only the area value
-  is used. A nonzero number too small for its type is refused, not read as zero.
+  is used. A nonzero number too small for its type is refused, not read as zero. Coordinate rows in the geometry
+  text may end in spaces, as HEC-RAS pads them; any other trailing character and any short row is refused.
 - **Project.** The project declares the selected plan, its geometry and its flow file, each once and outside
   the description.
 - **Inventory.** Every group, attribute name and dataset of the compiled geometry is known, with its native
@@ -133,6 +135,15 @@ refusal; it exits with 2. The checks are:
   first and the last cell may instead hold only the point where the chain stops.
 - **Titles.** None starts with a section heading of the sidecars, because the solver finds sections by
   heading.
+
+**Geometry text from older releases.** HEC-RAS 6.3.1 saves a 2D area without `2D Face Min Length Ratio=` and with
+`2D Multiple Face Mann n=0`. Both are accepted. Without the ratio record, the compiled geometry must hold the
+HEC-RAS default, `0.05`. The switch must be off in the compiled geometry, whether or not the text has it, and any
+text value other than `0` is refused.
+
+**Post-processor.** `Run PostProcess=-1` asks HEC-RAS to post-process after the solve. HEC-RAS 7.0.2 and 6.6 write
+the same pre-solve files for `-1` and `0`, and so does this route. The plan copy keeps the record. Nothing in the
+bundle runs the post-processor.
 
 **Core counts.** HEC-RAS 7.0.2 writes the host's processor count for an automatic core card (`0`). The
 route takes that count from `--host-processors N`, then `FAST_PRECOMPUTE_HOST_PROCESSORS`, then the build

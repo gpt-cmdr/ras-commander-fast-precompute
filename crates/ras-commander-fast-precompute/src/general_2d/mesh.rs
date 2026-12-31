@@ -349,7 +349,7 @@ fn settings(compiled: &Compiled, text: &Geometry) -> R<()> {
             area.name
         ));
     }
-    // The text has no record for these switches, so they are off.
+    // The text has no record for these switches or turns them off.
     for column in ["Locked", "Multiple Face Mann n", "Composite LC"] {
         let mut on = table.number(0, column)? != 0.;
         if column != "Locked" {
@@ -368,6 +368,10 @@ fn settings(compiled: &Compiled, text: &Geometry) -> R<()> {
     same_number(mannings, area.mannings, attribute("Manning's n")?)?;
     for (index, key) in super::geometry_text::TABLE_SETTINGS.iter().enumerate() {
         let value = area.settings[index];
+        let key = match index {
+            6 if area.default_ratio => "2D Face Min Length Ratio (no record, so the default)",
+            _ => key,
+        };
         same_number(key, value, table.number(0, COLUMNS[index])?)?;
         same_number(key, value, attribute(ATTRIBUTES[index])?)?;
     }
