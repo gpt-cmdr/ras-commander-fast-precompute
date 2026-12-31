@@ -11,7 +11,8 @@ still differ when the documentation or README they pack differs, so a rebuilt as
 and needs its own checks: run the replay on the draft's downloaded assets, not on an earlier build.
 
 **Windows: signed.** The release workflow signs both Windows programs as CLB Engineering Corporation, in the
-zip and in the wheel, before the smoke test and `SHA256SUMS`. A signature holds the time it was made, so a
+zip and in the wheel, before the smoke test and `SHA256SUMS`. It signs only when it runs from a `v*` tag or
+from `main`; a manual run from another branch builds an unsigned draft. A signature holds the time it was made, so a
 signed program never has the SHA-256 of a rebuild, and the copies in the zip and the wheel differ from each
 other. To compare the code, compare the Authenticode hashes, which leave the signature out:
 `(Get-AppLockerFileInformation fast-precompute.exe).Hash` in Windows PowerShell gives the same value for the
