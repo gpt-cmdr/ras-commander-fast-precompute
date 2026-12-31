@@ -7,7 +7,7 @@ build-backend = "maturin"
 # the Cargo workspace version (release.yml checks it). PEP 440 spelling of a release is the same as Cargo's (0.1.0); a pre-release 0.1.0-dev is 0.1.0.dev0.
 [project]
 name = "ras-commander-fast-precompute"
-version = "0.1.0"
+version = "0.2.0"
 description = "Experimental HEC-RAS plan pre-compute in Rust (the fast-precompute command-line tool); not for regulatory use"
 readme = "README.md"
 license = "MIT"

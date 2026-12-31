@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT"
@@ -27,10 +27,10 @@ flate2 = { version = "=1.1.11", default-features = false, features = ["rust_back
 # The published fast-dss reader (crates.io), in place of a sibling dss-commander-rust checkout.
 dss-core = { package = "ras-commander-fast-dss-core", version = "=0.2.0" }
 
-ras-commander-fast-precompute = { path = "crates/ras-commander-fast-precompute", version = "0.1.0" }
-ras-commander-fast-precompute-writer = { path = "crates/ras-commander-fast-precompute-writer", version = "0.1.0" }
-ras-commander-fast-precompute-sediment = { path = "crates/ras-commander-fast-precompute-sediment", version = "0.1.0" }
-ras-commander-fast-precompute-rain = { path = "crates/ras-commander-fast-precompute-rain", version = "0.1.0" }
+ras-commander-fast-precompute = { path = "crates/ras-commander-fast-precompute", version = "0.2.0" }
+ras-commander-fast-precompute-writer = { path = "crates/ras-commander-fast-precompute-writer", version = "0.2.0" }
+ras-commander-fast-precompute-sediment = { path = "crates/ras-commander-fast-precompute-sediment", version = "0.2.0" }
+ras-commander-fast-precompute-rain = { path = "crates/ras-commander-fast-precompute-rain", version = "0.2.0" }
 
 [profile.release]
 codegen-units = 1
