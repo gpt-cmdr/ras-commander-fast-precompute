@@ -399,32 +399,37 @@ fn internal(
         }
         station = ahead;
     }
-    // The chain has a face of every crossed cell. It stops at the face points nearest to the ends
-    // of the line, so it may only touch the first and the last cell there, as in native files.
-    let stops = [first.points[0], last.points[1]];
+    // The chain has a face of every crossed cell between its ends. The line may go on past the face
+    // point where the chain stops, through one or more cells around that point. In native files
+    // every cell from there to the end of the line has the point as a corner.
+    let around = |cell: usize, point: usize| {
+        let mut sides = mesh.sides(cell).iter();
+        sides.any(|(face, _)| mesh.face_points[*face].contains(&point))
+    };
+    let [start, stop] = [first.points[0], last.points[1]];
+    let head = cells.iter().take_while(|row| around(row.0, start)).count();
+    let tail = cells.iter().rev().take_while(|row| around(row.0, stop));
+    let tail = cells.len() - tail.count();
     for (at, &(cell, _)) in cells.iter().enumerate() {
-        let sides = mesh.sides(cell);
-        let terminal = at == 0 || at == cells.len() - 1;
-        let touched = sides.iter().any(|(face, _)| {
-            used.contains(face)
-                || (terminal && mesh.face_points[*face].iter().any(|p| stops.contains(p)))
-        });
-        if !touched {
+        let beside = mesh.sides(cell).iter().any(|(face, _)| used.contains(face));
+        if !beside && at >= head && at < tail {
             return refuse(format!(
                 "internal boundary line {name}: its face chain has no face of crossed cell {cell}"
             ));
         }
     }
-    for (point, end) in [
-        (first.points[0], line[0]),
-        (last.points[1], line[line.len() - 1]),
+    // It joins the face points nearest to the ends of the line. Native chains stop earlier at a
+    // point that is already level with the end of the line; `station` is that of the last point.
+    for (point, end, level) in [
+        (start, line[0], false),
+        (stop, line[line.len() - 1], station >= total - error),
     ] {
         let nearest = mesh
             .points
             .iter()
             .map(|p| distance(*p, end))
             .fold(f64::INFINITY, f64::min);
-        if distance(mesh.points[point], end) > nearest + STATION {
+        if !level && distance(mesh.points[point], end) > nearest + STATION {
             return refuse(format!(
                 "internal boundary line {name}: its face chain does not end at the line"
             ));

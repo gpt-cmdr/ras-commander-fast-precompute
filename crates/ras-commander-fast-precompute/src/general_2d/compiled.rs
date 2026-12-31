@@ -727,8 +727,11 @@ impl Compiled {
             if synthetic(name) {
                 continue;
             }
+            let columns = object.shape.iter().skip(1).product::<usize>().max(1);
+            let ghost = |at: usize| *name == bottoms && at / columns >= cells;
             let bad = match self.signature(name)?.as_str() {
-                "f4" => self.f32s(name)?.iter().position(|v| !v.is_finite()),
+                "f4" => (self.f32s(name)?.iter().enumerate())
+                    .position(|(at, v)| v.is_infinite() || (v.is_nan() && !ghost(at))),
                 "f8" => (self.points(name)?.iter().flatten()).position(|v| !v.is_finite()),
                 fields if fields.contains(':') => {
                     self.finite_fields(name)?;
@@ -736,10 +739,7 @@ impl Compiled {
                 }
                 _ => None,
             };
-            let columns = object.shape.iter().skip(1).product::<usize>().max(1);
-            if let Some(row) = bad.map(|at| at / columns)
-                && (*name != bottoms || row < cells)
-            {
+            if let Some(row) = bad.map(|at| at / columns) {
                 return refuse(format!(
                     "compiled table {name} holds a nonfinite value in row {row}"
                 ));

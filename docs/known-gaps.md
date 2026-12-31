@@ -93,8 +93,11 @@ is six native bundles of one model, so these limits apply:
   finite and positive. The same holds for the roughness in the face tables. A stale value there is not detected.
 - **Boundary lines drawn far from the perimeter** are refused, even where HEC-RAS would bind them. The captures
   have external lines within about 1 ft of the perimeter.
-- **Internal lines that clip a cell corner** are refused if the compiled face chain passes that corner without
-  a face of the cell. The one internal-line capture has a face of every cell but the last.
+- **Internal lines that clip a cell corner** between their ends are refused if the compiled face chain passes that
+  corner without a face of the cell. HEC-RAS writes such chains for some lines: 5 of 220 random lines in the
+  [test below](validation.md#general-2d-route). The route cannot tell them from a chain that belongs elsewhere. Moving
+  the line slightly helps. The same test found three more native lines that are refused: one whose chain uses a face
+  twice, and two whose cell stations overlap where the line leaves a cell and enters it again.
 - **Flow area between two rows of a face table** is not limited, because native tables are thinned and some steps
   gain more than the length of the face allows. Each row is limited on its own.
 - **Property tables dated in UTC.** `ras-preprocess build-hdf` writes `Property Tables Last Computed` in UTC, but

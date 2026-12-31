@@ -1798,6 +1798,64 @@ fn an_internal_face_chain_has_a_face_of_every_crossed_cell() {
 }
 
 #[test]
+fn a_line_may_cross_several_cells_around_the_point_where_its_chain_stops() {
+    // Past the chain's last point (50, 30) the line crosses cell 21 and then cell 29. Both have that
+    // point as a corner and neither has a face of the chain. Native HEC-RAS 7.0.2 and 6.6 write
+    // such ends, with up to three cells.
+    let line = [[22., 26.], [54., 30.4]];
+    let total = 32_f64.hypot(4.4);
+    let at = |x: f64| total * (x - 22.) / 32.;
+    let crossing = 22. + 32. * 4. / 4.4;
+    let ends = [at(30.), at(40.), at(50.), at(crossing), total];
+    let cells: Vec<(i32, f64)> = [18, 19, 20, 21, 29].into_iter().zip(ends).collect();
+    let mut row = [20., 30., 40., 50.].map(|x| [x, 30.]);
+    move_middle(line, &cells, &row).admit().unwrap();
+
+    // The same line drawn the other way starts with the two cells.
+    let stations = [0., ends[0], ends[1], ends[2], ends[3]];
+    let turned: Vec<(i32, f64)> = [29, 21, 20, 19, 18]
+        .into_iter()
+        .zip(stations.into_iter().rev().map(|station| total - station))
+        .collect();
+    row.reverse();
+    move_middle([line[1], line[0]], &turned, &row)
+        .admit()
+        .unwrap();
+
+    // The run ends at the first cell without the point. This line crosses cells 35, 36 and 44 around
+    // (40, 50), after clipping cell 27, which needs a face of the chain.
+    let line = [[22., 31.], [43., 52.]];
+    let cells = [(26, 8.), (27, 9.), (35, 18.), (36, 19.), (44, 21.)];
+    let cells = cells.map(|(cell, x)| (cell, x * 2_f64.sqrt()));
+    let below = [[20., 30.], [30., 30.], [30., 40.], [30., 50.], [40., 50.]];
+    move_middle(line, &cells, &below).admit().unwrap();
+    let above = [[20., 30.], [20., 40.], [30., 40.], [30., 50.], [40., 50.]];
+    move_middle(line, &cells, &above).refused("its face chain has no face of crossed cell 27");
+}
+
+#[test]
+fn an_internal_face_chain_may_stop_level_with_the_end_of_the_line() {
+    // (60, 40) is nearer to the end (58, 36), but (60, 30) is already level with it.
+    let line = [[22., 33.], [58., 36.]];
+    let total = 36_f64.hypot(3.);
+    let at = |x: f64| total * (x - 22.) / 36.;
+    let cells = [(26, at(30.)), (27, at(40.)), (28, at(50.)), (29, total)];
+    let mut row = [20., 30., 40., 50., 60.].map(|x| [x, 30.]);
+    move_middle(line, &cells, &row).admit().unwrap();
+    move_middle(line, &cells, &row[..4]).refused("face chain does not end at the line");
+
+    // No native chain starts that way.
+    let turned = [
+        (29, total - at(50.)),
+        (28, total - at(40.)),
+        (27, total - at(30.)),
+        (26, total),
+    ];
+    row.reverse();
+    move_middle([line[1], line[0]], &turned, &row).refused("face chain does not end at the line");
+}
+
+#[test]
 fn a_nonfinite_field_is_refused_unless_native_files_leave_it_blank() {
     let properties = format!("{AREA}/Infiltration/Properties");
     let mut base = Model::new(Release::V702);
@@ -1852,6 +1910,20 @@ fn a_nonfinite_number_in_any_table_is_refused() {
     // Ghost cells have no bottom, as in native files.
     let bottoms = &model.tables[&format!("{AREA}/Cells Minimum Elevation")];
     assert!(matches!(bottoms.cells.last(), Some(N(v)) if v.is_nan()));
+    // A blank is a NaN. An infinity is refused at every cell, also after a permitted NaN.
+    let name = format!("{AREA}/Cells Minimum Elevation");
+    let (first, last) = (48, bottoms.cells.len() - 1);
+    assert!(matches!(bottoms.cells[first], N(v) if v.is_nan()));
+    for at in [0, first, last] {
+        for value in [f64::INFINITY, f64::NEG_INFINITY] {
+            let mut changed = model.clone();
+            changed.table(&name).cells[at] = N(value);
+            changed.refused(&format!("{name} holds a nonfinite value in row {at}"));
+        }
+    }
+    let mut changed = model.clone();
+    changed.table(&name).cells[47] = N(f64::NAN);
+    changed.refused(&format!("{name} holds a nonfinite value in row 47"));
 }
 
 #[test]
@@ -2217,5 +2289,31 @@ fn a_writer_that_cannot_run_is_not_a_refusal() {
     )
     .unwrap_err();
     assert!(error.is::<std::io::Error>(), "{error}");
+    assert!(!work.path().join("bundle").exists());
+}
+
+#[test]
+fn a_writer_that_fails_is_not_a_refusal() {
+    let dir = authored_model();
+    let work = tempfile::tempdir().unwrap();
+    let writer = if cfg!(windows) {
+        let script = work.path().join("fails.cmd");
+        fs::write(&script, "@exit /b 3\r\n").unwrap();
+        script
+    } else {
+        "/bin/false".into()
+    };
+    let error = super::build_general_2d(
+        &dir.path().join("Demo.prj"),
+        "01",
+        &writer,
+        &work.path().join("bundle"),
+        &super::Options::default(),
+    )
+    .unwrap_err();
+    let failure = error
+        .downcast_ref::<std::io::Error>()
+        .expect("an I/O error");
+    assert!(failure.to_string().contains("HDF writer failed with"));
     assert!(!work.path().join("bundle").exists());
 }

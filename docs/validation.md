@@ -58,6 +58,19 @@ In both releases the bundle built here from the `-1` plan matched its native fil
 7.0.2 text apart from the folder path. The text-only geometries have no layer, and this route
 [refuses them](known-gaps.md#general-2d-route).
 
+**Internal boundary lines.** 289 invented lines were added to the same mesh and compiled by HEC-RAS 7.0.2: 69 chosen
+because two or more crossed cells lie past the face point nearest to one end, and 220 at random. HEC-RAS 6.6 compiled the
+220 random lines to the same cells and faces. These runs have no retained receipt:
+
+- The chain stops at a face point, and the line may go on through one to three cells around it. All of them have that
+  point as a corner, and none needs a face of the chain.
+- The chain stops at the face point nearest to the end of the line, except at 5 of the 289 ends. There it stops earlier,
+  at the first point that is level with the end of the line. No chain starts that way.
+- The route accepts 281 of the 289 lines. The other eight are described in
+  [known gaps](known-gaps.md#general-2d-route).
+- Two more 7.0.2 bundles were captured with only the accepted lines, 68 and 213 of them. The bundles built here are
+  equivalent under the same rules, with byte-identical sidecars.
+
 Two further checks have no retained receipt and are `unmeasured`: a geometry built from text only with
 fast-mesh 0.2.0 and fast-preprocess 0.3.0 gave the same sidecars, plan data and event conditions as the
 native capture, apart from the project path; and fast-unsteady 0.7.0 opened and completed a

@@ -1114,7 +1114,8 @@ fn invoke_writer(writer: &Path, args: &[&Path]) -> R<()> {
 fn run_writer(writer: &Path, args: &[&Path]) -> R<()> {
     let status = std::process::Command::new(writer).args(args).status()?;
     if !status.success() {
-        return Err(invalid(&format!("HDF writer failed with {status}")).into());
+        // Not `InvalidData`: a failed writer says nothing about the model.
+        return Err(io::Error::other(format!("HDF writer failed with {status}")).into());
     }
     Ok(())
 }
