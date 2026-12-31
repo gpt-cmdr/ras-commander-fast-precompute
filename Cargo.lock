@@ -447,7 +447,7 @@ dependencies = [
 
 [[package]]
 name = "ras-commander-fast-precompute"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "hdf5-reader",
@@ -463,7 +463,7 @@ dependencies = [
 
 [[package]]
 name = "ras-commander-fast-precompute-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ras-commander-fast-precompute",
  "ras-commander-fast-precompute-writer",
@@ -474,7 +474,7 @@ dependencies = [
 
 [[package]]
 name = "ras-commander-fast-precompute-rain"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "ras-commander-fast-dss-core",
@@ -485,14 +485,14 @@ dependencies = [
 
 [[package]]
 name = "ras-commander-fast-precompute-sediment"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "roxmltree",
 ]
 
 [[package]]
 name = "ras-commander-fast-precompute-writer"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "hdf5-reader",

@@ -1,6 +1,39 @@
 # Changelog
 
-## 0.1.0 (unreleased, date set at tag)
+## 0.2.0 (2026-12-31)
+
+Experimental; not for regulatory use.
+
+### Added
+
+- **`--general-2d`:** an opt-in, fail-closed route without pinned inputs, for one 2D diffusion-wave area
+  compiled by HEC-RAS 7.0.2 or 6.6. Every text record and compiled table must be known and consistent;
+  anything else is refused by name with `general_2d.feature` (exit 3) and nothing is written
+  ([docs/usage.md](docs/usage.md#general-2d-route)). It supports:
+  - Flow hydrographs on external and internal boundary lines.
+  - Normal-depth outlets, or one stage-hydrograph outlet: a constant stage in 7.0.2, a constant or
+    varying one in 6.6.
+  - Project paths with spaces, and POSIX (Linux) project paths in 7.0.2.
+  - Automatic core counts resolved for the target host in 7.0.2 (`--host-processors`, then
+    `FAST_PRECOMPUTE_HOST_PROCESSORS`, then the build host). A card above the host count is refused.
+  - The `Reproducibility Mode=0` plan attribute that HEC-RAS 7.0.2 writes.
+- **HEC-RAS 6.6 one-core 2D plans:** a pinned route for eight plans, each admitted only when its inputs
+  and exported geometry match their fingerprints. Six match the native pre-solve files under the strict
+  comparison; two differ by one float32 step in eight precipitation weights and are reported as partial
+  matches ([docs/validation.md](docs/validation.md#hec-ras-66-legacy-model-support)).
+
+### Changed
+
+- `--report` is checked before the build. It cannot replace an input, a bundle file or any file that is
+  not an earlier report, and a build whose report cannot be delivered publishes no bundle.
+
+### Known limits
+
+- Known limits: a few valid native interior inflow lines (8 of 289 in testing, e.g., clipped middle cells with no face-chain edge or native station/face quirks) are refused fail-closed (exit 3), and native geometry without a land-cover layer is not yet admitted.
+- The native comparisons of `--general-2d` cover one model. See
+  [docs/known-gaps.md](docs/known-gaps.md#general-2d-route).
+
+## 0.1.0 (2026-12-11)
 
 First release. Experimental; not for regulatory use.
 
@@ -16,13 +49,6 @@ First release. Experimental; not for regulatory use.
 - A Cargo workspace (`crates/`) on toolchain 1.99.1, edition 2024: the compiler, an HDF writer, and
   the sediment and DSS rain crates. DSS reading uses `ras-commander-fast-dss-core 0.2.0` from
   crates.io.
-- `--general-2d`: an opt-in route without pinned inputs, for one 2D diffusion-wave area compiled by
-  HEC-RAS 7.0.2 or 6.6. It supports flow hydrographs on external and internal boundary lines,
-  normal-depth outlets and stage-hydrograph outlets (in 7.0.2, a constant stage). Every text record and
-  compiled table must be known and consistent; anything else is refused by name with `general_2d.feature`
-  ([docs/usage.md](docs/usage.md#general-2d-route)).
-- `--report` is checked before the build. It cannot replace an input, a bundle file or any file that is not an
-  earlier report, and a build whose report cannot be delivered publishes no bundle.
 - Host-dependent core counts are resolved for the build host (`--host-processors`). A host whose
   count the engine cannot establish is refused rather than guessed.
 - Release commands: `build`, `capabilities` and the read-only `prototype inspect`. Every other
