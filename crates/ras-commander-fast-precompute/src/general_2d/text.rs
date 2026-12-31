@@ -168,7 +168,14 @@ pub(super) fn decimal(text: &str) -> Option<f64> {
     {
         return None;
     }
-    text.parse().ok().filter(|value: &f64| value.is_finite())
+    kept(text, digits)
+}
+
+/// The binary64 value of `text`, unless it overflows or its digits are lost to underflow.
+fn kept(text: &str, mantissa: &str) -> Option<f64> {
+    let zero = !mantissa.bytes().any(|b| matches!(b, b'1'..=b'9'));
+    let value: f64 = text.parse().ok()?;
+    (value.is_finite() && (value == 0.0) == zero).then_some(value)
 }
 
 /// [`decimal`], optionally with a decimal exponent.
@@ -179,7 +186,7 @@ pub(super) fn number(text: &str) -> Option<f64> {
         if digits.is_empty() || digits.len() > 3 || !digits.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
-        return text.parse().ok().filter(|value: &f64| value.is_finite());
+        return kept(text, mantissa);
     }
     decimal(text)
 }

@@ -93,6 +93,13 @@ is six native bundles of one model, so these limits apply:
   finite and positive. The same holds for the roughness in the face tables. A stale value there is not detected.
 - **Boundary lines drawn far from the perimeter** are refused, even where HEC-RAS would bind them. The captures
   have external lines within about 1 ft of the perimeter.
+- **Internal lines that clip a cell corner** are refused if the compiled face chain passes that corner without
+  a face of the cell. The one internal-line capture has a face of every cell but the last.
+- **Flow area between two rows of a face table** is not limited, because native tables are thinned and some steps
+  gain more than the length of the face allows. Each row is limited on its own.
+- **Property tables dated in UTC.** `ras-preprocess build-hdf` writes `Property Tables Last Computed` in UTC, but
+  the mesh date of the geometry text is local. East of UTC, a geometry compiled within that offset of its mesh
+  edit looks older than its mesh and is refused.
 - **`Use Initial Stage=0` in 7.0.2** is refused, because no 7.0.2 run has shown what it becomes. In 6.6 it is
   accepted on a recorded observation, without a retained capture.
 - **Boundary lines that cover one face** are refused. The captures show how partial first and last faces

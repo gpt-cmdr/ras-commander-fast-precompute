@@ -102,7 +102,7 @@ refusal; it exits with 2. The checks are:
 - **Text.** Every record of the project, plan, flow and geometry text is on a known list with a supported
   value. An unknown or repeated record, or a bare carriage return or other control character, is refused.
   A mesh setting must be valid in the global records and in the area records, although only the area value
-  is used.
+  is used. A nonzero number too small for its type is refused, not read as zero.
 - **Project.** The project declares the selected plan, its geometry and its flow file, each once and outside
   the description.
 - **Inventory.** Every group, attribute name and dataset of the compiled geometry is known, with its native
@@ -110,12 +110,17 @@ refusal; it exits with 2. The checks are:
 - **Units.** The `Units` attributes are the US Customary ones, on the same tables as in native files. The
   text of the other table attributes (`Row`, `Column` and so on) is copied, not checked.
 - **Age.** The compiled `Data Date` equals the mesh date of the geometry text in 6.6. In 7.0.2, which writes
-  the time of its own refresh, it is not earlier.
+  the time of its own refresh, it is not earlier. In both, `Property Tables Last Computed` is not earlier than
+  `Data Date`.
 - **Mesh.** The cells, faces and face points agree with each other and with the authored cell points and
-  perimeter. No table holds a NaN or an infinity, except the minimum elevation of ghost cells.
-- **Hydraulic tables.** Each cell starts with no volume at its minimum elevation, never loses volume, and
-  gains no more than its surface area allows. Each face starts with no area at its minimum elevation, which is
-  not below its cells. In 7.0.2 the elevation of each face point is the end of the face profiles that meet there.
+  perimeter. No table holds an infinity. A NaN is accepted only where native files write one for a blank: the
+  minimum elevation of ghost cells, unset spacings and shifts, uncalibrated roughness classes, and the stations
+  of internal faces.
+- **Hydraulic tables.** Each cell starts with no volume at its minimum elevation, holds some in every higher
+  row, never loses volume, and gains no more than its surface area allows. Each face starts with no area at its
+  minimum elevation, which is not below its cells, has some in every higher row, and never has more than its
+  length times the depth. In 7.0.2 the elevation of each face point is the end of the face profiles that meet
+  there.
 - **Roughness.** A calibration region holds exactly the cells whose center is inside the authored polygon,
   and the matching faces. Each of those cells has a value from the region's table. A cell outside the region
   needs only a finite, positive value when the geometry has a land cover layer, because this route does not
@@ -124,7 +129,8 @@ refusal; it exits with 2. The checks are:
   the smaller authored cell spacing away. Its faces are the perimeter faces it covers.
 - **Internal boundary lines.** The listed cells cover the whole line, each once, and the line passes from
   one to the next through a face they share. Its face chain starts and ends at the line's ends, runs beside the
-  listed cells, and never visits a face or point twice or turns back.
+  listed cells, and never visits a face or point twice or turns back. It has a face of every listed cell; the
+  first and the last cell may instead hold only the point where the chain stops.
 - **Titles.** None starts with a section heading of the sidecars, because the solver finds sections by
   heading.
 

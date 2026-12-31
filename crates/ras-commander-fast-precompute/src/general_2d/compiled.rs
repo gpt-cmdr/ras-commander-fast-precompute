@@ -79,6 +79,25 @@ const INFILTRATION: &[(&str, &str, &str)] = &[
     ("Properties", "Name:S,Value:f4", "1"),
 ];
 
+/// Columns where native files write NaN for a blank. Other checks compare each of them with the
+/// geometry text or require the blank. No names stands for every column, because the calibration
+/// table names a column after its region.
+const BLANK: &[(&str, &[&str])] = &[
+    (
+        "/Geometry/2D Flow Areas/Attributes",
+        &["Spacing dx", "Spacing dy", "Shift dx", "Shift dy"],
+    ),
+    (
+        "/Geometry/2D Flow Area Break Lines/Attributes",
+        &["Cell Spacing Near", "Cell Spacing Far"],
+    ),
+    (
+        "/Geometry/Boundary Condition Lines/Internal Faces",
+        &["Station Start", "Station End"],
+    ),
+    ("/Geometry/Land Cover (Manning's n)/Calibration Table", &[]),
+];
+
 const FACE_ROW: &str = "BC Line ID:i4,Face Index:i4,FP Start Index:i4,FP End Index:i4,\
                         Station Start:f4,Station End:f4";
 
@@ -698,7 +717,8 @@ impl Compiled {
         Ok(())
     }
 
-    /// No plain table holds a NaN or an infinity, except the minimum elevation of ghost cells.
+    /// No table holds an infinity, and none a NaN except for the minimum elevation of ghost cells
+    /// and in the [`BLANK`] columns.
     /// Comparisons with NaN are false, so later checks must not meet one.
     fn finite(&self, root: &str, cells: usize) -> R<()> {
         let bottoms = format!("{root}/Cells Minimum Elevation");
@@ -710,6 +730,10 @@ impl Compiled {
             let bad = match self.signature(name)?.as_str() {
                 "f4" => self.f32s(name)?.iter().position(|v| !v.is_finite()),
                 "f8" => (self.points(name)?.iter().flatten()).position(|v| !v.is_finite()),
+                fields if fields.contains(':') => {
+                    self.finite_fields(name)?;
+                    None
+                }
                 _ => None,
             };
             let columns = object.shape.iter().skip(1).product::<usize>().max(1);
@@ -719,6 +743,24 @@ impl Compiled {
                 return refuse(format!(
                     "compiled table {name} holds a nonfinite value in row {row}"
                 ));
+            }
+        }
+        Ok(())
+    }
+
+    fn finite_fields(&self, name: &str) -> R<()> {
+        let table = self.table(name)?;
+        let blank = BLANK.iter().find(|(path, _)| *path == name);
+        for (field, ..) in table.fields.iter().filter(|field| field.1 == "f4") {
+            let may_be_blank =
+                blank.is_some_and(|(_, names)| names.is_empty() || names.contains(&&**field));
+            for row in 0..table.len() {
+                let value = table.number(row, field)?;
+                if value.is_infinite() || (value.is_nan() && !may_be_blank) {
+                    return refuse(format!(
+                        "compiled table {name} holds a nonfinite {field} in row {row}"
+                    ));
+                }
             }
         }
         Ok(())

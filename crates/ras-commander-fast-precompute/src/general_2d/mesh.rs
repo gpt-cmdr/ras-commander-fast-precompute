@@ -395,6 +395,17 @@ fn settings(compiled: &Compiled, text: &Geometry) -> R<()> {
         area.stamp,
         &compiled.label(&root, "Data Date")?,
     )?;
+    let [made, computed] = [
+        compiled.label(&root, "Data Date")?,
+        compiled.label(&root, "Property Tables Last Computed")?,
+    ];
+    let date = super::geometry_text::mesh_date;
+    if date(&computed).is_none() || date(&computed) < date(&made) {
+        return refuse(format!(
+            "the compiled mesh has Data Date {made:?}, but its property tables were last computed \
+             at {computed:?}; recompute the geometry"
+        ));
+    }
     let extents = compiled.numbers("/Geometry", "Extents")?;
     if extents.len() != 4
         || extents
@@ -612,13 +623,13 @@ fn shapes(compiled: &Compiled, mesh: &Mesh, text: &Geometry, centers: &[Point]) 
     Ok(())
 }
 
-/// Rows of one element table: enough of them, rising from nothing at `bottom`, with finite
-/// values.
+/// Rows of one element table: enough of them, rising from nothing at `bottom` to more than nothing
+/// in every higher row, with finite values.
 fn rising(what: &str, rows: &[&[f32]], bottom: f32, least: usize) -> R<()> {
     let finite = rows.iter().all(|row| row.iter().all(|v| v.is_finite()));
     let ordered = rows
         .windows(2)
-        .all(|pair| pair[0][0] < pair[1][0] && pair[0][1] <= pair[1][1]);
+        .all(|pair| pair[0][0] < pair[1][0] && pair[0][1] <= pair[1][1] && pair[1][1] > 0.);
     if rows.len() >= least && finite && ordered && rows[0][..2] == [bottom, 0.] {
         Ok(())
     } else {
@@ -690,6 +701,18 @@ fn hydraulic_tables(compiled: &Compiled, mesh: &Mesh) -> R<()> {
         let shrinks = rows.windows(2).any(|pair| pair[1][2] < pair[0][2]);
         if shrinks || rows.iter().any(|row| row[2] < 0. || row[3] <= 0.) {
             return refuse(format!("compiled {what} is missing or inconsistent"));
+        }
+        // No row holds more than a rectangle over the whole face. The step between two rows can:
+        // native tables are thinned, and some of their steps gain over 20 times that much.
+        let span = length(&mesh.face(face));
+        let excess = rows.iter().any(|row| {
+            let depth = f64::from(row[0]) - f64::from(bottoms[face]);
+            f64::from(row[1]) > span * (1.001 * depth + 1.0e-3)
+        });
+        if excess {
+            return refuse(format!(
+                "compiled {what} holds more than its length and depth allow"
+            ));
         }
     }
 

@@ -714,7 +714,7 @@ fn attributes(release: Release) -> BTreeMap<String, BTreeMap<String, Table>> {
             ("Min Face Length Ratio", f4(0.05)),
             ("Multiple Face Mann n", value("u1", numbers(&[0]))),
             ("Property Tables LC Hash", hash()),
-            ("Property Tables Last Computed", text("01Jan2026 00:00:00")),
+            ("Property Tables Last Computed", text("01JAN2026 02:00:00")),
             ("Version", text("1.0")),
         ],
     );
@@ -796,6 +796,37 @@ impl Model {
         };
         let group = self.attrs.entry(group.to_owned()).or_default();
         group.insert(name.to_owned(), value);
+    }
+
+    /// Name an infiltration layer and add its tables. Returns their names.
+    fn infiltration(&mut self) -> [&'static str; 6] {
+        for name in ["/Geometry", AREA] {
+            self.attr(name, "Infiltration Layername", "S", vec![S("Soils")]);
+        }
+        let group = format!("{AREA}/Infiltration");
+        self.attrs.insert(group.clone(), BTreeMap::new());
+        [
+            ("Abstraction Ratio", "f4", NX * NY),
+            ("Cell Center Classifications", "i4", NX * NY),
+            ("Curve Number", "f4", NX * NY),
+            ("Face Center Classifications", "i4", grid().faces.len()),
+            ("Minimum Infiltration Rate", "f4", NX * NY),
+            ("Properties", "Name:S,Value:f4", 0),
+        ]
+        .map(|(name, kind, count)| {
+            let cells = match count {
+                0 => vec![S("Abstraction"), N(0.2)],
+                n => vec![N(1.); n],
+            };
+            let table = Table {
+                kind,
+                columns: 0,
+                cells,
+                units: &[],
+            };
+            self.tables.insert(format!("{group}/{name}"), table);
+            name
+        })
     }
 
     /// Write the model as HDF5, read it back and run every admission check.
@@ -1522,10 +1553,10 @@ fn an_internal_line_visits_each_cell_and_face_once_and_in_order() {
             let points = [[20., 30.], [30., 30.], [40., 30.], [40., 40.], [30., 40.]];
             m.table(&faces).cells = grid().chain(2., &points, None);
         }),
-        ("cell 29 does not continue the line", &|m| {
+        ("nonfinite Station End in row 3", &|m| {
             m.table(&cells).cells[15] = N(f64::NAN);
         }),
-        ("cell 26 does not continue the line", &|m| {
+        ("nonfinite Station Start in row 0", &|m| {
             m.table(&cells).cells[2] = N(f64::NAN);
         }),
         // One crossing written as two rows.
@@ -1549,6 +1580,85 @@ fn an_internal_line_visits_each_cell_and_face_once_and_in_order() {
             },
         ),
     ]);
+}
+
+/// Give the internal line another course, other cells with their end stations, and a face chain.
+fn move_middle(line: [[f64; 2]; 2], cells: &[(i32, f64)], chain: &[[f64; 2]]) -> Model {
+    let mut m = Model::new(Release::V702);
+    let arc = |line: &[[f64; 2]; 2]| coordinates("BC Line Arc", line, 2);
+    let mut texts = vec![(arc(&MIDDLE), arc(&line))];
+    for (key, end) in [("Start", 0), ("Middle", 0), ("End", 1)] {
+        let card = |p: [f64; 2]| format!("BC Line {key} Position= {} , {} ", p[0], p[1]);
+        texts.push((card(MIDDLE[end]), card(line[end])));
+    }
+    for (old, new) in texts {
+        assert_eq!(m.geometry.matches(&old).count(), 1, "{old}");
+        m.geometry = m.geometry.replace(&old, &new);
+    }
+    let points = &mut m.table(&format!("{LINES}/Polyline Points")).cells;
+    points.truncate(8);
+    points.extend(numbers(line.as_flattened()));
+    let end = cells[cells.len() - 1].1;
+    m.table(&format!("{LINES}/Attributes")).cells[11] = N(end);
+    let (mut rows, mut start) = (Vec::new(), 0.);
+    for &(cell, end) in cells {
+        rows.extend(numbers(&[2., f64::from(cell), start, end]));
+        start = end;
+    }
+    m.table(&format!("{LINES}/Internal Cells")).cells = rows;
+    m.table(&format!("{LINES}/Internal Faces")).cells = grid().chain(2., chain, None);
+    m
+}
+
+#[test]
+fn an_internal_face_chain_has_a_face_of_every_crossed_cell() {
+    // The line ends 2 past the corner between the last two cells. The chain stops at that corner
+    // and has no face of the last cell, as in the native capture.
+    let line = [[22., 32.], [52., 32.]];
+    let cells = [(26, 8.), (27, 18.), (28, 28.), (29, 30.)];
+    let row = [20., 30., 40., 50.].map(|x| [x, 30.]);
+    move_middle(line, &cells, &row).admit().unwrap();
+
+    // A diagonal line clips a corner of cell 27 on its way from cell 26 to cell 35.
+    let line = [[22., 31.], [39., 49.]];
+    let total = 17_f64.hypot(18.);
+    let cells = [(26, total * 8. / 17.), (27, total / 2.), (35, total)];
+    let below = [[20., 30.], [30., 30.], [30., 40.], [30., 50.], [40., 50.]];
+    move_middle(line, &cells, &below).admit().unwrap();
+    // This chain keeps to the other side: joined, advancing, with the same ends, and each of its
+    // faces borders a crossed cell. It meets cell 27 at a corner only.
+    let above = [[20., 30.], [20., 40.], [30., 40.], [30., 50.], [40., 50.]];
+    move_middle(line, &cells, &above).refused("its face chain has no face of crossed cell 27");
+}
+
+#[test]
+fn a_nonfinite_field_is_refused_unless_native_files_leave_it_blank() {
+    let properties = format!("{AREA}/Infiltration/Properties");
+    let mut base = Model::new(Release::V702);
+    base.infiltration();
+    base.admit().unwrap();
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut model = base.clone();
+        model.table(&properties).cells[1] = N(value);
+        model.refused(&format!("{properties} holds a nonfinite Value in row 0"));
+    }
+    // A blank is a NaN, never an infinity.
+    for (table, at, field) in [
+        ("/Geometry/2D Flow Areas/Attributes", 14, "Shift dx"),
+        (
+            "/Geometry/2D Flow Area Break Lines/Attributes",
+            2,
+            "Cell Spacing Far",
+        ),
+        (&format!("{LINES}/Internal Faces"), 4, "Station Start"),
+        (&format!("{REGIONS}/Calibration Table"), 5, "Reach"),
+    ] {
+        let mut model = base.clone();
+        let cell = &mut model.table(table).cells[at];
+        assert!(matches!(cell, N(v) if v.is_nan()), "{table}");
+        *cell = N(f64::INFINITY);
+        model.refused(&format!("{table} holds a nonfinite {field}"));
+    }
 }
 
 #[test]
@@ -1603,6 +1713,20 @@ fn hydraulic_tables_start_empty_and_agree_with_the_terrain_profile() {
         ("area table of face 0 is missing or inconsistent", &|m| {
             m.table(&area("Faces Area Elevation Values")).cells[2] = N(20.);
         }),
+        // Flat tables: nothing stored, or no way through, at any elevation.
+        ("volume table of cell 0 is missing or inconsistent", &|m| {
+            m.table(&volumes).cells[3] = N(0.);
+        }),
+        ("area table of face 0 is missing or inconsistent", &|m| {
+            m.table(&area("Faces Area Elevation Values")).cells[5] = N(0.);
+        }),
+        // The demo faces are 10 long and their tables 1 deep.
+        ("face 0 holds more than its length and depth", &|m| {
+            m.table(&area("Faces Area Elevation Values")).cells[5] = N(1.0e6);
+        }),
+        ("face 0 holds more than its length and depth", &|m| {
+            m.table(&area("Faces Area Elevation Values")).cells[5] = N(10.1);
+        }),
         ("face point 0 has elevation 10009, the profile of", &|m| {
             m.table(&area("FacePoints Elevation")).cells[0] = N(10_009.);
         }),
@@ -1647,33 +1771,12 @@ fn an_infiltration_layer_comes_with_all_of_its_tables() {
             m.attr(name, "Infiltration Layername", "S", vec![S("Soils")]);
         }
     };
-    let tables = [
-        ("Abstraction Ratio", "f4", NX * NY),
-        ("Cell Center Classifications", "i4", NX * NY),
-        ("Curve Number", "f4", NX * NY),
-        ("Face Center Classifications", "i4", grid().faces.len()),
-        ("Minimum Infiltration Rate", "f4", NX * NY),
-        ("Properties", "Name:S,Value:f4", 0),
-    ];
     let mut model = Model::new(Release::V702);
     layer(&mut model);
     model.refused("names an infiltration layer but has no");
-    model.attrs.insert(group.clone(), BTreeMap::new());
-    for (name, kind, count) in tables {
-        let cells = match count {
-            0 => vec![S("Abstraction"), N(0.2)],
-            n => vec![N(1.); n],
-        };
-        let table = Table {
-            kind,
-            columns: 0,
-            cells,
-            units: &[],
-        };
-        model.tables.insert(format!("{group}/{name}"), table);
-    }
+    let tables = model.infiltration();
     model.admit().unwrap();
-    for (name, ..) in tables {
+    for name in tables {
         let mut changed = model.clone();
         changed.tables.remove(&format!("{group}/{name}"));
         changed.refused(&format!("has no {group}/{name}"));
@@ -1750,6 +1853,22 @@ fn the_compiled_mesh_must_not_be_older_than_the_text() {
 }
 
 #[test]
+fn the_property_tables_must_not_be_older_than_the_mesh() {
+    let mut model = Model::new(Release::V702);
+    model.attr(AREA, "Data Date", "S", vec![S("01Jan2026 02:00:00")]);
+    model.admit().unwrap();
+    model.attr(AREA, "Data Date", "S", vec![S("01Jan2099 00:00:00")]);
+    model.refused("its property tables were last computed at \"01JAN2026 02:00:00\"");
+    for release in [Release::V702, Release::V66] {
+        for date in ["31DEC2025 23:59:59", "later"] {
+            let mut model = Model::new(release);
+            model.attr(AREA, "Property Tables Last Computed", "S", vec![S(date)]);
+            model.refused(&format!("last computed at \"{date}\""));
+        }
+    }
+}
+
+#[test]
 fn a_cell_corner_table_without_columns_is_refused() {
     let mut model = Model::new(Release::V702);
     let corners = model.table(&format!("{AREA}/Cells FacePoint Indexes"));
@@ -1790,15 +1909,30 @@ fn mesh_settings_are_checked_in_both_scopes_and_never_round_to_zero() {
     let refused = |text: String, wanted: &str| {
         assert_refusal(&*parse_plan(&text).unwrap_err(), wanted);
     };
-    for value in ["1e-99", "1e-40", "-1", "nan", "10001"] {
+    // Each of these but the last three reads as zero in binary32, and most in binary64 too.
+    let long = format!("0.{}1", "0".repeat(400));
+    for value in [
+        "1e-99",
+        "1e-40",
+        "1e-999",
+        "2.5E-400",
+        "0.01e-999",
+        &long,
+        "-1",
+        "nan",
+        "10001",
+    ] {
         let text = plan_text().replace(&head, &format!("UNET D2 TotalICTime={value}\r\n"));
         refused(
             text,
             &format!("UNET D2 TotalICTime={value} is not a number"),
         );
     }
-    let text = plan_text().replace(&head, "UNET D2 TotalICTime=0\r\n");
-    assert_eq!(parse_plan(&text).unwrap().d2_warmup_hours, 0.);
+    // A written zero stays one, whatever its exponent.
+    for zero in ["0", "0.0", "0e-999", "0.00E+05"] {
+        let text = plan_text().replace(&head, &format!("UNET D2 TotalICTime={zero}\r\n"));
+        assert_eq!(parse_plan(&text).unwrap().d2_warmup_hours, 0.);
+    }
     for (key, global, area) in [
         ("Theta", " 1", "0.6"),
         ("Theta Warmup", " 1", "0.6"),

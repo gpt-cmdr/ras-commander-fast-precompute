@@ -399,6 +399,22 @@ fn internal(
         }
         station = ahead;
     }
+    // The chain has a face of every crossed cell. It stops at the face points nearest to the ends
+    // of the line, so it may only touch the first and the last cell there, as in native files.
+    let stops = [first.points[0], last.points[1]];
+    for (at, &(cell, _)) in cells.iter().enumerate() {
+        let sides = mesh.sides(cell);
+        let terminal = at == 0 || at == cells.len() - 1;
+        let touched = sides.iter().any(|(face, _)| {
+            used.contains(face)
+                || (terminal && mesh.face_points[*face].iter().any(|p| stops.contains(p)))
+        });
+        if !touched {
+            return refuse(format!(
+                "internal boundary line {name}: its face chain has no face of crossed cell {cell}"
+            ));
+        }
+    }
     for (point, end) in [
         (first.points[0], line[0]),
         (last.points[1], line[line.len() - 1]),
