@@ -76,6 +76,7 @@ mod encroachment_plan;
 mod external_faces;
 mod frozen_geometry;
 mod gate_user_curve;
+mod general_1d;
 mod general_2d;
 mod geometry_source;
 mod grid_weights;
@@ -184,6 +185,7 @@ mod weise_plan;
 mod weise_sediment;
 mod weise_sidecar;
 
+pub use general_1d::{Options as General1dOptions, build_general_1d};
 pub use general_2d::{Options as General2dOptions, Refusal, build_general_2d};
 pub use structure_edit_clamp::geometry_time_refusal_message;
 /// Start of the refusal that only the missing native Toro Negro Upper capture can lift.

@@ -77,6 +77,22 @@ It checks every text record and every compiled table, and refuses by name anythi
 native bundles of one model match exactly. That does not qualify other models. See
 [usage](docs/usage.md#general-2d-route) and [known gaps](docs/known-gaps.md#general-2d-route).
 
+## General 1D route
+
+`--general-1d` builds HEC-RAS 6.6 1D finite-difference unsteady plans that have no qualified profile, when every
+feature they use is supported: storage areas and their connections, lateral and inline structures, bridges,
+culverts, multiple openings and junctions.
+
+```text
+fast-precompute build Project.p01 --general-1d --out NEW_DIR
+```
+
+It reads the geometry that HEC-RAS 6.6 compiled, checks it against the geometry text, and refuses by name anything
+it does not know. 18 of 19 supported plans of the HEC-RAS 6.6 example projects match their native bundles
+exactly; the other differs in the last digit of one elevation. That does not qualify other models. See
+[usage](docs/usage.md#general-1d-route), [validation](docs/validation.md#general-1d-route) and
+[known gaps](docs/known-gaps.md#general-1d-route).
+
 ## What is qualified
 
 In the 7.x release table below, a plan is supported only when its project, plan number and every fingerprinted input revision match
@@ -109,8 +125,8 @@ retained receipt reads `unmeasured`.
 
 `capabilities` and `build` exit with code 3 and write nothing for:
 
-- Any project or plan without a qualified profile (`profile.unqualified`), unless `--general-2d` is given and
-  every feature is supported (`general_2d.feature`).
+- Any project or plan without a qualified profile (`profile.unqualified`), unless `--general-2d` or `--general-1d`
+  is given and every feature is supported (`general_2d.feature`, `general_1d.*`).
 - A qualified plan whose plan, flow, geometry text, geometry cache, project file or DSS input
   differs from the fingerprinted revision (`input.fingerprint`, `input.revision`). This includes
   the distributed caches that ship in the example archive where they differ from the qualified

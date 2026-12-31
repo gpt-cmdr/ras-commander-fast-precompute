@@ -34,15 +34,16 @@ remains is listed under [Open after 0.1.0](#open-after-010). Per-model status is
   one polygon ordinate by one binary64 step. The host used local layer dates and
   different negative-station text in the execution file. See the [qualification
   records](validation.md#hec-ras-66-legacy-model-support) before moving between hosts.
-- No 6.6 support is asserted for 1D reaches, pipe networks, sediment transport or
+- On this pinned route, no 6.6 support is asserted for 1D reaches (see the
+  [general 1D route](#general-1d-route)), pipe networks, sediment transport or
   unlisted structures. The 7.x admission paths and comparison tolerances are unchanged.
 
 ## Scope
 
 - **Profile-pinned builds (accepted limitation, 0.1.0).** Each supported plan is matched by project filename and plan
   number to a profile. The profile then checks the plan identity and the SHA-256 fingerprints of its
-  inputs. Any other input revision is refused. The one exception is the
-  [general 2D route](#general-2d-route), which is opt-in.
+  inputs. Any other input revision is refused. The exceptions are the
+  [general 2D route](#general-2d-route) and the [general 1D route](#general-1d-route), which are opt-in.
 - **No geometry cache production (accepted limitation, 0.1.0).** Every build reads an existing, qualified,
   native-refreshed compiled geometry (`.gNN.hdf`). Cold geometry preprocessing belongs to
   [ras-commander-fast-preprocess](https://github.com/gpt-cmdr/ras-commander-fast-preprocess). A geometry
@@ -128,6 +129,38 @@ is six native bundles of one model, so these limits apply:
   bundle does too. Internal boundary lines have not been tested in such a file.
 - **Linux.** No native capture was made on Linux. The compiler writes the same tables on both systems.
 - A successful build does not qualify the solve.
+
+## General 1D route
+
+`--general-1d` ([usage](usage.md#general-1d-route)) checks features instead of pinned inputs. Its evidence is 19
+plans of the HEC-RAS 6.6 example projects, so these limits apply:
+
+- **Example projects only.** Other models build when they pass the checks, but none has published evidence. Compare
+  yours before you rely on it.
+- **HEC-RAS 6.6 only.** A geometry compiled by any other release is refused. Compile it again in 6.6.
+- **One core.** Every capture set the 1D core card to 1. An automatic card (`0`) and other counts are written as they stand
+  in the plan, without a capture.
+- **Last digits of bridge outlines.** Where a deck, pier or abutment crosses the ground, HEC-RAS computes a station or an
+  elevation, and this route computes it again. The last printed digit can differ. It does in one line of the 19 plans.
+- **Settings that are not compared with the text.** The most used settings are
+  ([list](usage.md#general-1d-route)). The others are read from the compiled geometry only: Manning's n by elevation, minor losses, the
+  permanent switch of ineffective areas, hydraulic table settings, piers, abutments, bridge method coefficients,
+  culvert inverts and stations, gate exponents, storage area outlines, and all settings of storage area connections. If you edit one of these in
+  the text and do not run the geometry preprocessor again, the old value is written and nothing is refused.
+- **Geometry from fast-preprocess** has not been compared on this route.
+- **Refused structures.** Pump stations, breaches, culverts and pilot flows in inline structures, gates in storage area connections,
+  lateral structures to another reach or to a 2D area, overflow gates, user gate curves, Hager's equation, user-defined headwater or
+  tailwater stations, WSPRO, pier debris, ice cover, blocked culverts, culverts
+  that are neither circular nor box, bank stations inside a bridge, and a bridge where only
+  some piers widen upwards.
+- **Refused flow data.** Rules, elevation-controlled and navigation dam gates, gate openings from DSS, observed internal
+  stages and flows, ungaged inflow, DSS 6 files, DSS stages, DSS records with missing values, and a hot start from a
+  restart file.
+- **Refused plan settings.** Adaptive time steps, restart output, flow roughness factors, encroachments, junction losses, Modified
+  Puls routing, the finite volume solver, and a window over 194 days, for which native uses another layout.
+- **Junctions** other than a confluence or a split of three reaches, those with the momentum method, and those with a
+  tributary angle.
+- **Text with NUL characters.** HEC-RAS saves some flow files with them, and reads them back. This route refuses them.
 
 ## Eddy viscosity and turbulence in same-area diffusion-wave plans
 

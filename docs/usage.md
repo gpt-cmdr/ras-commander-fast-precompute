@@ -164,6 +164,100 @@ first matches what HEC-RAS compiles for a project with an infiltration layer.
 The evidence and its limits are in
 [validation.md](validation.md#general-2d-route) and [known-gaps.md](known-gaps.md#general-2d-route).
 
+## General 1D route
+
+`--general-1d` writes the bundle of a HEC-RAS 6.6 1D finite-difference unsteady plan. Like the 2D route, it has no
+pinned project, plan or fingerprint. Use it to regenerate `.bNN` and `.xGG` when they are missing, or when `.xGG`
+was last written for another plan that shares the geometry.
+
+```text
+fast-precompute capabilities Project.p01 --general-1d
+fast-precompute build Project.p01 --general-1d --out NEW_DIR
+```
+
+The project folder needs the project, plan, unsteady flow and geometry text files, the compiled geometry
+(`.gNN.hdf`) and any DSS file that a boundary names. The geometry must have been compiled by HEC-RAS 6.6: this
+route does not compute hydraulic tables. `NEW_DIR` receives the same five files as any other
+[build](#build-a-bundle).
+
+**Supported.** Any count of rivers and reaches in one connected network, in US Customary units.
+
+| Part | Accepted |
+| --- | --- |
+| Cross sections | Manning's n by station or by elevation, levees, ineffective areas, obstructions, minor losses |
+| Junctions | Two reaches that join or one that splits, with the energy method and no tributary angle |
+| Storage areas | Area times depth, or an elevation-volume curve |
+| Storage area connections | A simple spill, or a weir with culverts |
+| Lateral structures | Weirs, gates and culverts, into a storage area or out of the system |
+| Inline structures | Broad-crested or ogee weirs with sluice or radial gates |
+| Bridges and culverts | Energy, momentum and Yarnell methods, pressure and weir flow, piers, abutments, multiple openings, circular and box culverts, user-defined curves |
+| Reach ends | Flow or stage hydrograph, rating curve, normal depth |
+| Lateral inflow | Point inflow to a cross section or storage area, uniform inflow over a range of sections |
+| Gate openings | Inline time series |
+| Series source | Inline ordinates, or DSS 7 records of instantaneous flow in CFS without missing values |
+| Flow regime | Subcritical, or mixed flow with the Froude reduction |
+| Time step | Fixed |
+| Cores | Automatic (`0`), or a count up to the target host's. `--cores N` sets it in the plan HDF and in the bundle's plan copy |
+
+**Refused.** Everything else, with exit code 3, and nothing is written. The key names the part, and the text names the
+record, table or structure:
+
+| Key | Covers |
+| --- | --- |
+| `general_1d.input` | Project file, file names, sediment, gridded precipitation, and files that change during the build |
+| `general_1d.plan` | Any plan record or value outside the list, such as an adaptive time step or a window over 194 days |
+| `general_1d.short_id` | A plan renamed after its last run ([below](#a-plan-renamed-after-its-last-run)) |
+| `general_1d.flow` | Any flow record outside the list, such as rules, elevation-controlled gates, observed internal stages, a restart file, or a reach end without one boundary condition |
+| `general_1d.geometry` | Any geometry record outside the list, such as pump stations or Modified Puls routing |
+| `general_1d.compiled_geometry` | A missing, incomplete or stale `.gNN.hdf`, or one from another HEC-RAS release |
+| `general_1d.cross_section`, `general_1d.junction`, `general_1d.storage_area` | Settings of these parts outside the table above |
+| `general_1d.bridge`, `general_1d.culvert`, `general_1d.gate` | WSPRO, pier debris, ice cover, blocked culverts, other culvert shapes, other gate types, user gate curves |
+| `general_1d.inline_structure`, `general_1d.lateral_structure` | Culverts or a pilot flow in an inline structure; a lateral structure to another reach, to a 2D area or with Hager's equation |
+| `general_1d.breach` | Any breach that the plan defines |
+| `host.processors` | More 1D cores than the target host has |
+
+A file that is missing, or an HDF writer that cannot run, is not a refusal and exits with 2.
+
+**Compiled geometry and text.** The numbers in `.xGG` come from the compiled geometry, because HEC-RAS writes the
+same values to both. The geometry text supplies the few that HEC-RAS does not compile, such as junction lengths.
+A difference between the two means that the text was edited after the last geometry preprocessor run. It is refused with
+`general_1d.compiled_geometry`, and the text names the setting and the river station. The route compares:
+
+- the geometry title, the reaches, river stations and junctions, and their order;
+- for cross sections: ground points, reach lengths, bank stations, Manning's n by station, contraction and expansion,
+  levees, ineffective areas and obstructions;
+- for structures: weir crests, deck outlines, the distance, width and coefficient of weirs and decks, user curves, the shape,
+  size, length, roughness and losses of culverts, and the size, invert and coefficient of gates;
+- the volume curve, or the area and lowest elevation, of storage areas.
+
+Other settings are not compared; see [known gaps](known-gaps.md#general-1d-route).
+
+**6.6 project path.** The boundary sidecar holds the absolute path of the DSS output file. It is the path of the
+project being built, or that of `FAST_PRECOMPUTE_66_PROJECT_FILENAME` as for the pinned 6.6 route. Set it when the
+bundle will be used in another folder and must match that folder's native files byte for byte.
+
+### A plan renamed after its last run
+
+`fast-unsteady` compares the short identifier in both sidecars with `Plan ShortID` in the plan HDF. If someone edits
+`Short Identifier=` in the plan text after `.pNN.hdf` was written, sidecars with the new name would be rejected
+against the old HDF. `--general-1d` therefore looks for `Project.pNN.hdf` next to the plan:
+
+| `Project.pNN.hdf` | Result |
+| --- | --- |
+| Absent | The plan's `Short Identifier` is used |
+| Same identifier | The build goes on |
+| Other identifier | Refused with `general_1d.short_id`. The text quotes both identifiers |
+| Unreadable, or without `Plan ShortID` | Refused with `general_1d.short_id` |
+
+```text
+refused: the plan text has Short Identifier="New name" but Project.p01.hdf has Plan ShortID "Old name"; pass
+--short-id-from-hdf to write "Old name", or run the plan again in HEC-RAS
+```
+
+`--short-id-from-hdf` writes the identifier of the plan HDF to both sidecars, the new plan HDF and the plan copy of the
+bundle. The project is not changed. The receipt records both names under `short_id_override`. The flag needs a plan
+HDF next to the plan, and works only with `--general-1d`.
+
 ## Copy the project with its modified times
 
 HEC-RAS 7.0.2 writes the geometry text file's modified time into the geometry HDF as `Geometry Time` (and
@@ -229,7 +323,8 @@ group, more than 8 processors, or a non-Windows operating system; on those hosts
 report records the count and its source (`injected`, `environment` or `detected`) under
 `host_processors`.
 
-`--general-2d` resolves core counts differently; see [General 2D route](#general-2d-route).
+`--general-2d` and `--general-1d` resolve core counts differently; see [General 2D route](#general-2d-route) and
+[General 1D route](#general-1d-route).
 
 The rule is `min(value, N)` applied to values qualified on 8-processor hosts. Native behavior has
 been observed at 8 and 4 processors. See [known-gaps.md](known-gaps.md#host-dependent-core-counts)

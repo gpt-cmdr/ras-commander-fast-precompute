@@ -36,20 +36,20 @@ const BREAK: [[f64; 2]; 2] = [[10., 50.], [70., 50.]];
 const REGION: [[f64; 2]; 4] = [[0., 0.], [80., 0.], [80., 30.], [0., 30.]];
 
 #[derive(Clone, Debug)]
-enum Cell {
+pub(crate) enum Cell {
     N(f64),
     S(&'static str),
 }
-use Cell::{N, S};
+pub(crate) use Cell::{N, S};
 
 /// A dataset: a scalar type with a column count (0 for a vector), or named fields.
 #[derive(Clone)]
-struct Table {
-    kind: &'static str,
-    columns: usize,
-    cells: Vec<Cell>,
+pub(crate) struct Table {
+    pub(crate) kind: &'static str,
+    pub(crate) columns: usize,
+    pub(crate) cells: Vec<Cell>,
     /// The `Units` attribute.
-    units: &'static [&'static str],
+    pub(crate) units: &'static [&'static str],
 }
 
 #[derive(Clone)]
@@ -63,7 +63,7 @@ struct Model {
     attrs: BTreeMap<String, BTreeMap<String, Table>>,
 }
 
-fn numbers<T: Copy + Into<f64>>(values: &[T]) -> Vec<Cell> {
+pub(crate) fn numbers<T: Copy + Into<f64>>(values: &[T]) -> Vec<Cell> {
     values.iter().map(|v| N((*v).into())).collect()
 }
 
@@ -85,7 +85,7 @@ fn scalar(kind: &str) -> (String, usize) {
 }
 
 impl Table {
-    fn field(&self) -> (String, usize, Option<Vec<usize>>, Vec<u8>) {
+    pub(crate) fn field(&self) -> (String, usize, Option<Vec<usize>>, Vec<u8>) {
         let mut kinds = vec![self.kind];
         let (mut dtype, mut size) = scalar(self.kind);
         let mut shape = match self.columns {
@@ -99,11 +99,15 @@ impl Table {
                 .map(|f| f.rsplit_once(':').unwrap())
                 .collect();
             kinds = fields.iter().map(|(_, kind)| *kind).collect();
+            // Member offsets take as many bytes as the row size needs.
+            let total: usize = kinds.iter().map(|kind| scalar(kind).1).sum();
+            let wide = if total < 256 { 1 } else { 2 };
             size = 0;
             let mut members = String::new();
             for (name, kind) in &fields {
                 let (member, width) = scalar(kind);
-                members += &format!("{}00{:02x}{member}", hex(name.as_bytes()), size);
+                let offset = hex(&(size as u16).to_le_bytes()[..wide]);
+                members += &format!("{}00{offset}{member}", hex(name.as_bytes()));
                 size += width;
             }
             let count = hex(&(fields.len() as u16).to_le_bytes());
@@ -899,13 +903,13 @@ impl Model {
 }
 
 #[track_caller]
-fn assert_refusal(error: &(dyn std::error::Error + 'static), wanted: &str) {
+pub(crate) fn assert_refusal(error: &(dyn std::error::Error + 'static), wanted: &str) {
     let found = error.to_string();
     assert!(error.is::<super::Refusal>(), "not a typed refusal: {found}");
     assert!(found.contains(wanted), "{found:?} lacks {wanted:?}");
 }
 
-fn writer(args: &[&Path]) -> R<()> {
+pub(crate) fn writer(args: &[&Path]) -> R<()> {
     let args = args.iter().map(|arg| arg.as_os_str().to_owned());
     ras_commander_fast_precompute_writer::run(args).map_err(|error| error.to_string().into())
 }
@@ -1253,7 +1257,7 @@ fn titles_cannot_pose_as_sidecar_sections() {
         );
         let project = format!("Proj Title={title}\nEnglish Units\nDefault Exp/Contr=0.3,0.1\n");
         let project = Document::decode("project", project.into_bytes()).unwrap();
-        let error = super::project(&project).err().unwrap();
+        let error = super::project(&project, &[]).err().unwrap();
         assert_refusal(&*error, "collides with the sidecar");
     }
 }
@@ -1262,7 +1266,10 @@ fn titles_cannot_pose_as_sidecar_sections() {
 fn project_records_are_on_the_known_list() {
     let read = |tail: &str| {
         let text = format!("Proj Title=Demo\nDefault Exp/Contr=0.3,0.1\nGeom File=g01\n{tail}");
-        super::project(&Document::decode("project", text.into_bytes()).unwrap())
+        super::project(
+            &Document::decode("project", text.into_bytes()).unwrap(),
+            &[],
+        )
     };
     let project = read("English Units\n").unwrap();
     assert_eq!(project.losses, ("0.3".to_owned(), "0.1".to_owned()));
@@ -2261,8 +2268,8 @@ fn the_project_must_declare_the_selected_files_once_and_outside_its_description(
     let files = "Geom File=g01\nUnsteady File=u01\nPlan File=p01\nPlan File=p02\n";
     let declares = |tail: &str| -> R<()> {
         let text = format!("{head}DSS File=dss\nDSS File=Demo.dss\n{tail}");
-        let project = super::project(&Document::decode("project", text.into_bytes())?)?;
-        project.declares("p01", &plan)
+        let project = super::project(&Document::decode("project", text.into_bytes())?, &[])?;
+        project.declares("p01", &plan.geometry, &plan.flow)
     };
     declares(files).unwrap();
     for card in ["Geom File=g01", "Unsteady File=u01", "Plan File=p01"] {

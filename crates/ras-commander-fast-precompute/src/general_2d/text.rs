@@ -9,13 +9,13 @@ use std::collections::BTreeMap;
 
 /// Authored text, split into lines. No line holds a control character, so a bare carriage
 /// return cannot hide a record inside another record's value.
-pub(super) struct Document {
-    pub(super) role: &'static str,
-    pub(super) lines: Vec<String>,
+pub(crate) struct Document {
+    pub(crate) role: &'static str,
+    pub(crate) lines: Vec<String>,
 }
 
 impl Document {
-    pub(super) fn decode(role: &'static str, bytes: Vec<u8>) -> R<Self> {
+    pub(crate) fn decode(role: &'static str, bytes: Vec<u8>) -> R<Self> {
         let text = match source::decode_ras_text(bytes) {
             Ok(text) => text,
             Err(detail) => return refuse(format!("{role} text: {detail}")),
@@ -50,15 +50,15 @@ impl Document {
 
 /// One authored line outside a description block.
 #[derive(Clone, Copy)]
-pub(super) struct Record<'a> {
+pub(crate) struct Record<'a> {
     /// Zero-based line index.
-    pub(super) line: usize,
-    pub(super) text: &'a str,
+    pub(crate) line: usize,
+    pub(crate) text: &'a str,
 }
 
 impl<'a> Record<'a> {
     /// The trimmed key and the raw text after the first `=`.
-    pub(super) fn card(&self) -> Option<(&'a str, &'a str)> {
+    pub(crate) fn card(&self) -> Option<(&'a str, &'a str)> {
         self.text
             .split_once('=')
             .map(|(key, value)| (key.trim(), value))
@@ -67,7 +67,19 @@ impl<'a> Record<'a> {
 
 /// Remove the description block. Delimiters are matched for this file type only, and every
 /// other line must be ASCII.
-pub(super) fn records<'a>(doc: &'a Document, begin: &str, end: &str) -> R<Vec<Record<'a>>> {
+pub(crate) fn records<'a>(doc: &'a Document, begin: &str, end: &str) -> R<Vec<Record<'a>>> {
+    records_without(doc, begin, end, None)
+}
+
+/// [`records`] that also removes every block between the two lines of `repeated`.
+pub(crate) fn records_without<'a>(
+    doc: &'a Document,
+    begin: &str,
+    end: &str,
+    repeated: Option<(&str, &str)>,
+) -> R<Vec<Record<'a>>> {
+    let mut end = end;
+    let last = end;
     let role = doc.role;
     let mut out = Vec::with_capacity(doc.lines.len());
     let (mut inside, mut seen) = (false, false);
@@ -90,7 +102,12 @@ pub(super) fn records<'a>(doc: &'a Document, begin: &str, end: &str) -> R<Vec<Re
             }
             continue;
         }
+        if let Some((_, close)) = repeated.filter(|(open, _)| label == *open) {
+            (inside, end) = (true, close);
+            continue;
+        }
         if label == begin {
+            end = last;
             if seen {
                 return refuse(format!("{role} text line {}: second description", line + 1));
             }
@@ -119,12 +136,12 @@ pub(super) fn records<'a>(doc: &'a Document, begin: &str, end: &str) -> R<Vec<Re
 
 /// Records of one scope by key. A repeated key is refused.
 #[derive(Default)]
-pub(super) struct Cards<'a> {
+pub(crate) struct Cards<'a> {
     values: BTreeMap<String, (&'a str, usize)>,
 }
 
 impl<'a> Cards<'a> {
-    pub(super) fn insert(&mut self, scope: &str, key: &str, value: &'a str, line: usize) -> R<()> {
+    pub(crate) fn insert(&mut self, scope: &str, key: &str, value: &'a str, line: usize) -> R<()> {
         if let Some((_, first)) = self.values.get(key) {
             return refuse(format!(
                 "duplicate {scope} record {key}= on lines {} and {}",
@@ -136,28 +153,28 @@ impl<'a> Cards<'a> {
         Ok(())
     }
 
-    pub(super) fn raw(&self, key: &str) -> Option<&'a str> {
+    pub(crate) fn raw(&self, key: &str) -> Option<&'a str> {
         self.values.get(key).map(|(value, _)| *value)
     }
 
-    pub(super) fn get(&self, key: &str) -> Option<&'a str> {
+    pub(crate) fn get(&self, key: &str) -> Option<&'a str> {
         self.raw(key).map(str::trim)
     }
 
-    pub(super) fn need(&self, scope: &str, key: &str) -> R<&'a str> {
+    pub(crate) fn need(&self, scope: &str, key: &str) -> R<&'a str> {
         match self.get(key) {
             Some(value) => Ok(value),
             None => refuse(format!("missing {scope} record {key}=")),
         }
     }
 
-    pub(super) fn keys(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn keys(&self) -> impl Iterator<Item = &str> {
         self.values.keys().map(String::as_str)
     }
 }
 
 /// A decimal number in plain notation: optional sign, digits, optional fraction.
-pub(super) fn decimal(text: &str) -> Option<f64> {
+pub(crate) fn decimal(text: &str) -> Option<f64> {
     let digits = text.strip_prefix(['-', '+']).unwrap_or(text);
     let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
     if whole.is_empty() && fraction.is_empty()
@@ -179,7 +196,7 @@ fn kept(text: &str, mantissa: &str) -> Option<f64> {
 }
 
 /// [`decimal`], optionally with a decimal exponent.
-pub(super) fn number(text: &str) -> Option<f64> {
+pub(crate) fn number(text: &str) -> Option<f64> {
     if let Some((mantissa, exponent)) = text.split_once(['e', 'E']) {
         decimal(mantissa)?;
         let digits = exponent.strip_prefix(['-', '+']).unwrap_or(exponent);
@@ -191,7 +208,7 @@ pub(super) fn number(text: &str) -> Option<f64> {
     decimal(text)
 }
 
-pub(super) fn integer(text: &str) -> Option<i32> {
+pub(crate) fn integer(text: &str) -> Option<i32> {
     let digits = text.strip_prefix('-').unwrap_or(text);
     if digits.is_empty()
         || !digits.bytes().all(|b| b.is_ascii_digit())
@@ -203,7 +220,7 @@ pub(super) fn integer(text: &str) -> Option<i32> {
 }
 
 /// The binary32 value of a positive authored number, refused when it underflows or overflows.
-pub(super) fn positive_f32(text: &str) -> Option<f32> {
+pub(crate) fn positive_f32(text: &str) -> Option<f32> {
     let exact = number(text)?;
     let single: f32 = text.parse().ok()?;
     (exact > 0.0 && single.is_normal()).then_some(single)
@@ -213,7 +230,7 @@ pub(super) fn positive_f32(text: &str) -> Option<f32> {
 ///
 /// `count` values of `width` characters follow, `per_row` to a row. Every row but the last is
 /// full, and the last holds exactly the remainder. With `padded`, spaces may follow the last field.
-pub(super) fn fixed_rows(
+pub(crate) fn fixed_rows(
     scope: &str,
     rows: &[Record<'_>],
     at: &mut usize,
@@ -259,7 +276,7 @@ pub(super) fn fixed_rows(
 }
 
 /// The positive row count of a counted table.
-pub(super) fn count(scope: &str, key: &str, value: &str) -> R<usize> {
+pub(crate) fn count(scope: &str, key: &str, value: &str) -> R<usize> {
     match integer(value.trim()) {
         Some(n) if n > 0 => Ok(n as usize),
         _ => refuse(format!("{scope} {key}={value}: expected a positive count")),
