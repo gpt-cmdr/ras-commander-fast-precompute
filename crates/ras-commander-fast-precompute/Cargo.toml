@@ -30,3 +30,6 @@ hdf5-reader.workspace = true
 ras-commander-fast-precompute-sediment.workspace = true
 ras-commander-fast-precompute-rain = { workspace = true, optional = true }
 dss-core = { workspace = true, optional = true }
+
+[dev-dependencies]
+ras-commander-fast-precompute-writer.workspace = true

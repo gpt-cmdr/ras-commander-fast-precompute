@@ -156,6 +156,15 @@ fn mapper_projection(
 }
 
 pub fn resolve(project: &Path, requested: &str) -> Result<ProjectSources> {
+    resolve_records(project, requested, &|_, text| Ok(text))
+}
+
+/// [`resolve`] on the part of each text file that `records_of` keeps, given the file's role.
+pub(crate) fn resolve_records(
+    project: &Path,
+    requested: &str,
+    records_of: &dyn Fn(&'static str, String) -> Result<String>,
+) -> Result<ProjectSources> {
     let plan_id = if requested.len() == 2 {
         format!("p{requested}")
     } else {
@@ -174,7 +183,7 @@ pub fn resolve(project: &Path, requested: &str) -> Result<ProjectSources> {
         .strip_suffix(".prj")
         .ok_or_else(|| invalid("expected a .prj file"))?;
     let project = require_file(exact_child(root, file_name)?, file_name)?;
-    let prj = read_ras_text(&project)?;
+    let prj = records_of("project", read_ras_text(&project)?)?;
     let is_english = prj.lines().any(|line| line.trim() == "English Units");
     let is_si = prj.lines().any(|line| line.trim() == "SI Units");
     if is_english == is_si {
@@ -186,7 +195,7 @@ pub fn resolve(project: &Path, requested: &str) -> Result<ProjectSources> {
     let optional = |extension: &str| exact_child(root, &format!("{base}.{extension}"));
     let required = |extension: &str| require_file(optional(extension)?, extension);
     let plan = required(&plan_id)?;
-    let plan_text = read_ras_text(&plan)?;
+    let plan_text = records_of("plan", read_ras_text(&plan)?)?;
     let geometry_id =
         single(&plan_text, "Geom File")?.ok_or_else(|| invalid("missing Geom File"))?;
     let unsteady_id =
@@ -226,7 +235,7 @@ pub fn resolve(project: &Path, requested: &str) -> Result<ProjectSources> {
         (optional("projection.prj")?, None)
     };
 
-    let flow = read_ras_text(&unsteady)?;
+    let flow = records_of("flow", read_ras_text(&unsteady)?)?;
     let precipitation_mode = single(&flow, "Precipitation Mode")?;
     let is_gridded = precipitation_mode == Some("Enable")
         && records(&flow, "Met BC").any(|v| v == "Precipitation|Mode=Gridded");
@@ -282,22 +291,24 @@ pub fn assessment(path: &Path) -> Result<Value> {
 
 /// Decode authored HEC-RAS text while leaving its raw bytes available for hashes.
 pub(crate) fn read_ras_text(path: &Path) -> io::Result<String> {
+    decode_ras_text(fs::read(path)?)
+        .map_err(|detail| invalid(format!("{detail} in {}", path.display())))
+}
+
+/// [`read_ras_text`] for bytes already read.
+pub(crate) fn decode_ras_text(bytes: Vec<u8>) -> std::result::Result<String, String> {
     const WINDOWS_1252: [char; 32] = [
         '\u{20ac}', '\0', '\u{201a}', '\u{0192}', '\u{201e}', '\u{2026}', '\u{2020}', '\u{2021}',
         '\u{02c6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\0', '\u{017d}', '\0', '\0',
         '\u{2018}', '\u{2019}', '\u{201c}', '\u{201d}', '\u{2022}', '\u{2013}', '\u{2014}',
         '\u{02dc}', '\u{2122}', '\u{0161}', '\u{203a}', '\u{0153}', '\0', '\u{017e}', '\u{0178}',
     ];
-    let bytes = fs::read(path)?;
     let bytes = match String::from_utf8(bytes) {
         Ok(text) => return Ok(text),
         Err(error) => error.into_bytes(),
     };
     if bytes.contains(&0) {
-        return Err(invalid(format!(
-            "NUL byte in legacy HEC-RAS text {}",
-            path.display()
-        )));
+        return Err("NUL byte in legacy HEC-RAS text".into());
     }
     let mut text = String::with_capacity(bytes.len());
     for byte in bytes {
@@ -306,10 +317,7 @@ pub(crate) fn read_ras_text(path: &Path) -> io::Result<String> {
             _ => char::from(byte),
         };
         if character == '\0' {
-            return Err(invalid(format!(
-                "undefined Windows-1252 byte {byte:#04x} in {}",
-                path.display()
-            )));
+            return Err(format!("undefined Windows-1252 byte {byte:#04x}"));
         }
         text.push(character);
     }

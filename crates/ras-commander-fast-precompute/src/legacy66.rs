@@ -199,7 +199,7 @@ fn append(
 
 const VERSION: &str = "HEC-RAS 6.6 September 2024";
 const INPUTS: &str = include_str!("legacy66_inputs.json");
-const RUNTIME_PROJECT: &str = "FAST_PRECOMPUTE_66_PROJECT_FILENAME";
+pub(crate) const RUNTIME_PROJECT: &str = "FAST_PRECOMPUTE_66_PROJECT_FILENAME";
 
 /// These 6.6 raster timestamps depend on the file copy. This projection
 /// applies only to the fingerprint, never to the emitted plan geometry.
@@ -303,7 +303,7 @@ fn is_unc_file(path: &str) -> bool {
 
 // The boundary file stores the full Windows output DSS path. For a Linux
 // build a caller can bind the target Windows project without accessing it.
-fn checked_project_path(path: &str, basename: &str) -> R<String> {
+pub(crate) fn checked_project_path(path: &str, basename: &str) -> R<String> {
     let normalized = path.replace('/', "\\");
     let bytes = normalized.as_bytes();
     let absolute = matches!(bytes,[drive,b':',b'\\',..] if drive.is_ascii_alphabetic())

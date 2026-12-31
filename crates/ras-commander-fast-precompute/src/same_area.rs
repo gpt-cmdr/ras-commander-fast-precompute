@@ -80,6 +80,7 @@ pub(crate) struct Pending {
     pub(crate) detail: &'static str,
 }
 
+#[cfg_attr(not(feature = "dss"), allow(dead_code))]
 pub(crate) struct Profile {
     pub(crate) name: &'static str,
     pub(crate) release: Release,
@@ -191,6 +192,7 @@ impl Profile {
         }
     }
 
+    #[cfg_attr(not(feature = "dss"), allow(dead_code))]
     pub(crate) fn admits_unsteady(&self, project: &Path, unsteady: &Path) -> bool {
         match self.files {
             Some((_, name)) => unsteady.file_name().is_some_and(|file| file == name),
@@ -279,6 +281,7 @@ pub(crate) fn area_name(geometry: &str, profile: &Profile) -> R<String> {
 }
 
 /// Parse a DSS regular-interval part (`15MIN`, `1HOUR`, `30MINUTE`, `1DAY`) into seconds.
+#[cfg_attr(not(feature = "dss"), allow(dead_code))]
 pub(crate) fn interval_seconds(part: &str) -> R<i64> {
     let upper = part.to_ascii_uppercase();
     let digits = upper.chars().take_while(char::is_ascii_digit).count();

@@ -454,6 +454,7 @@ dependencies = [
  "ras-commander-fast-dss-core",
  "ras-commander-fast-precompute-rain",
  "ras-commander-fast-precompute-sediment",
+ "ras-commander-fast-precompute-writer",
  "roxmltree",
  "serde_json",
  "sha2",

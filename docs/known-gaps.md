@@ -41,8 +41,8 @@ remains is listed under [Open after 0.1.0](#open-after-010). Per-model status is
 
 - **Profile-pinned builds (accepted limitation, 0.1.0).** Each supported plan is matched by project filename and plan
   number to a profile. The profile then checks the plan identity and the SHA-256 fingerprints of its
-  inputs. Any other input revision is refused. There is no general compiler path for arbitrary
-  projects yet.
+  inputs. Any other input revision is refused. The one exception is the
+  [general 2D route](#general-2d-route), which is opt-in.
 - **No geometry cache production (accepted limitation, 0.1.0).** Every build reads an existing, qualified,
   native-refreshed compiled geometry (`.gNN.hdf`). Cold geometry preprocessing belongs to
   [ras-commander-fast-preprocess](https://github.com/gpt-cmdr/ras-commander-fast-preprocess). A geometry
@@ -72,6 +72,62 @@ remains is listed under [Open after 0.1.0](#open-after-010). Per-model status is
   because both values are 10.
 - **Toro Negro p08 core count.** The Toro Negro Lower p08 reference was captured with automatic
   core resolution (8 cores), not one core. It needs a one-core capture to meet the release gate.
+
+## General 2D route
+
+`--general-2d` ([usage](usage.md#general-2d-route)) checks features instead of pinned inputs. Its evidence
+is six native bundles of one model, so these limits apply:
+
+- **One model.** Every capture is of the same model and terrain. Other models build when they pass the
+  checks, but none has been compared with native HEC-RAS. Compare yours before you rely on it.
+- **Core counts.** The six captures used automatic cards on an 8-processor host. The automatic rule itself
+  is observed at 4 and 8 processors ([below](#host-dependent-core-counts)); `cores.native_evidence` in the
+  receipt is false for any other count. Explicit cards and `--cores` have no capture on this route. HEC-RAS clamps
+  a card above the host count; this route refuses it, so that the plan text and the HDF always agree.
+- **Outlets.** A model with several stage outlets, or with a stage and a normal-depth outlet together, is
+  refused. So is a second `Friction Slope` field other than `0`. Several normal-depth outlets are
+  accepted, but the captures have one.
+- **Varying stage in 7.0.2** is refused. The 7.0.2 capture has a constant stage. HEC-RAS 6.6 has been observed
+  with a varying one, which does not show what 7.0.2 writes.
+- **Roughness outside a calibration region** is not verified against the land cover layer, only required to be
+  finite and positive. The same holds for the roughness in the face tables. A stale value there is not detected.
+- **Boundary lines drawn far from the perimeter** are refused, even where HEC-RAS would bind them. The captures
+  have external lines within about 1 ft of the perimeter.
+- **Internal lines that clip a cell corner** between their ends are refused if the compiled face chain passes that
+  corner without a face of the cell. HEC-RAS writes such chains for some lines: 5 of 220 random lines in the
+  [internal-line test](validation.md#general-2d-route). The route cannot tell them from a chain that belongs elsewhere.
+  The same test found three more native lines that are refused: one whose chain uses a face
+  twice, and two whose cell stations overlap where the line leaves a cell and enters it again.
+- **What the face-chain check of an internal line shows.** The chain is a connected path beside the listed cells, from
+  one end of the line to the other. It is not shown to be the one path that HEC-RAS would choose. fast-unsteady does
+  not use it for the inflow: it divides the flow by the station lengths in `Internal Cells`, which are checked exactly.
+  A chain that stops level with the end of the line cannot stop far from it, because each of its faces borders a listed
+  cell and those cells cover the line and nothing else.
+- **Flow area between two rows of a face table** is not limited, because native tables are thinned and some steps
+  gain more than the length of the face allows. Each row is limited on its own.
+- **Property tables dated in UTC.** `ras-preprocess build-hdf` writes `Property Tables Last Computed` in UTC, but
+  the mesh date of the geometry text is local. East of UTC, a geometry compiled within that offset of its mesh
+  edit looks older than its mesh and is refused.
+- **`Use Initial Stage=0` in 7.0.2** is refused, because no 7.0.2 run has shown what it becomes. In 6.6 it is
+  accepted on a recorded observation, without a retained capture.
+- **Boundary lines that cover one face** are refused. The captures show how partial first and last faces
+  are written, but not a line inside one face.
+- **Roughness outside the calibration region** comes from a land-cover raster that this engine does not
+  read. Those cell values are checked to be finite and positive only.
+- **Override tables** (`LCMann Table` rows, infiltration and percent-impervious overrides), multiple
+  Manning's n per face, composite roughness, refinement regions, structures, 2D bridges, pumps, 1D reaches
+  and pipes are refused.
+- **Not in the feature set:** DSS or gridded inputs, precipitation, wind, restart files, sediment, water
+  quality, non-Newtonian flow, turbulence, the shallow water equations, several 2D areas and SI units.
+- **Native geometry without a land cover layer** is refused. HEC-RAS then writes no `Property Tables LC Hash`, which
+  this route requires.
+- **Order of the 2D area records.** They must come in the order that HEC-RAS 6.3.1 and 7.0.2 write them. Geometry text
+  with `2D Face Min Length Ratio=` before `2D Face Area Laminar Depth=`, or with `2D Composite LC=`, is refused.
+- **Geometry from fast-preprocess** is held to the same checks as native geometry. One model was built
+  from text only, with fast-mesh 0.2.0 and fast-preprocess 0.3.0. Its geometry differs from the native file, so the
+  bundle does too. Internal boundary lines have not been tested in such a file.
+- **Linux.** No native capture was made on Linux. The compiler writes the same tables on both systems.
+- A successful build does not qualify the solve.
 
 ## Eddy viscosity and turbulence in same-area diffusion-wave plans
 

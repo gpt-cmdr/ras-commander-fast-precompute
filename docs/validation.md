@@ -12,6 +12,77 @@ No benchmark timings are recorded here.
 For each model and plan, its tier, reference core count, refusal keys and the SHA-256 of its retained
 receipt, see [equivalence.md](equivalence.md).
 
+## General 2D route
+
+`--general-2d` ([usage](usage.md#general-2d-route)) admits plans by feature, so these comparisons show that its
+rules reproduce the six native bundles below. They do not qualify any other model. All six captures are of
+one 2D diffusion-wave model, on an 8-processor Windows host with automatic core cards, made through RAS Commander.
+Each Rust bundle was built from the captured text and geometry with `--host-processors 8`. The
+[bundle harness](https://github.com/gpt-cmdr/ras-commander-fast-precompute/blob/main/harness/compare_bundle.py) compared it under the default allowlist.
+
+| HEC-RAS | Case | Result | Receipt SHA-256 |
+|---|---|---|---|
+| 7.0.2 | Two inflows, normal-depth outlet | equivalent | `7ebde80eda2e4a4c7f84cf2198d42d24c2c642056844bc129549512c0e1d7bc7` |
+| 7.0.2 | Constant stage outlet | equivalent | `fc4048f7380971ea3cdd023f47ad187cbf64508d6bec72b6516dc65c3dcb05be` |
+| 7.0.2 | Inflow on an internal boundary line | equivalent | `aa7ad26c502a7f705b4485a181f9870b5b1fd8cfbb4418e03f1e8c21d2d5d07f` |
+| 6.6 | Two inflows, normal-depth outlet | equivalent | `4db6e2123eb86cf76b77a3f59de0580a1cba7e192478ae32468d8fcc099133c1` |
+| 6.6 | Constant stage outlet | equivalent | `ad016264e3788b148c7f2582a0bc5717af2f58e965b4edb84e4e9e2d72c1fa77` |
+| 6.6 | Constant stage outlet, `Use Initial Stage=-1` | equivalent | `9b689ceea4830ff5608062aea02ffaac5025b165b7faa6f16b121baa4fc74406` |
+
+"Equivalent" means every HDF object, type, shape, value and attribute outside the three default exceptions
+matched, and both sidecars were byte-identical.
+
+Rules found in these captures:
+
+- **Stage outlet.** A `Stage Hydrographs` dataset takes the place of `Normal Depths`, with the same faces, face
+  points and face fractions. `Use Initial Stage` is `True` when the card is absent.
+- **7.0.2 differences from 6.6.** `Normal Depths` has no `BC Line WS` attribute, `Plan Parameters` holds
+  `Reproducibility Mode = 0`, automatic core cards become the host's count, the boundary sidecar names the
+  DSS file relative to the project, and the execution sidecar has 49 lines instead of 59.
+- **Hydrograph count.** The count in the boundary sidecar includes flow and stage lines, not normal-depth lines.
+- **Unmeasured.** `Use Initial Stage=0` writes `False` in 6.6. This rests on a recorded observation of a 6.6 run,
+  not on a capture compared here.
+
+Two input variants were captured in 7.0.2 and in 6.6, with one processor per run. They have no retained receipt:
+
+- **`Run PostProcess=-1` against `0`.** The two native runs of each release differ only in dates and times and in
+  the paths that name the capture folder. In 7.0.2 both sidecars are byte-identical. In 6.6 the execution sidecar
+  is, and the boundary sidecar differs in its absolute DSS path. Neither release writes the switch to the plan HDF.
+- **Geometry text as 6.3.1 saves it** against the same text as 7.0.2 saves it: coordinate rows padded to 48
+  characters, `2D Multiple Face Mann n=0`, and no `2D Face Min Length Ratio=`. Compiled from text alone, the two
+  geometries and pre-solve files hold the same values, with a ratio of `0.05` and the switch off. The two differ only
+  in dates and paths.
+
+In both releases the bundle built here from the `-1` plan matched its native files under the same exceptions. The
+6.3.1 text was also built here, with a geometry that has a land cover layer, and matched the native bundle of the
+7.0.2 text apart from the folder path. The text-only geometries have no layer, and this route
+[refuses them](known-gaps.md#general-2d-route).
+
+**Internal boundary lines.** 289 invented lines were added to the same mesh and compiled by HEC-RAS 7.0.2. Of
+these, 220 are random. Another 53 were chosen because two or more crossed cells lie past the face point nearest to one
+end, with 16 lines for comparison. HEC-RAS 6.6 compiled the 220 random lines to the same cells and faces. These runs have no retained receipt:
+
+- The chain stops at a face point, and the line may go on through one to three cells around it. All of them have that
+  point as a corner, and none needs a face of the chain.
+- The chain stops at the face point nearest to the end of the line, except at 5 of the 289 ends. There it stops earlier,
+  at the first point that is level with the end of the line. No chain starts that way.
+- The route accepts 281 of the 289 lines. The other eight are described in
+  [known gaps](known-gaps.md#general-2d-route).
+- Two more 7.0.2 bundles were captured with only the accepted lines, 68 and 213 of them. The bundles built here are
+  equivalent under the same rules, with byte-identical sidecars.
+
+Two further checks have no retained receipt and are `unmeasured`: a geometry built from text only with
+fast-mesh 0.2.0 and fast-preprocess 0.3.0 gave the same sidecars, plan data and event conditions as the
+native capture, apart from the project path; and fast-unsteady 0.7.0 opened and completed a
+one-hour version of each case except the 6.6 normal-depth one, and of that text-only build.
+
+The stricter relations in the [usage page](usage.md#general-2d-route) hold in all six captured geometries
+and in the text-only build. The anonymous model has 8,123 cells and 17,880 faces in five of the captures; the
+internal-line case has its own mesh.
+
+The unit tests in `general_2d/tests.rs` use an invented mesh. They break one relation at a time and check that
+the refusal names it.
+
 ## HEC-RAS 6.6 Legacy Model Support
 
 These one-core profiles refer to the tested revisions in
