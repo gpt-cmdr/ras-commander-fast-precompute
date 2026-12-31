@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The Windows programs in the zip and the wheel are signed by CLB Engineering Corporation. A signed
+  program no longer has the SHA-256 of a rebuild; [docs/releasing.md](docs/releasing.md) says how to
+  compare them.
+
 ## 0.2.0 (2026-12-31)
 
 Experimental; not for regulatory use.
