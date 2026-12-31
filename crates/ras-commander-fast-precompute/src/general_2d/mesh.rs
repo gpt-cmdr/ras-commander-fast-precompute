@@ -63,6 +63,104 @@ pub(super) fn at_station(line: &[Point], mut station: f64) -> Point {
     line[line.len() - 1]
 }
 
+/// The part of `line` between two stations, with every vertex in between.
+pub(super) fn part(line: &[Point], from: f64, to: f64) -> Vec<Point> {
+    let mut out = vec![at_station(line, from)];
+    let mut station = 0.;
+    for pair in line.windows(2) {
+        station += distance(pair[0], pair[1]);
+        if station > from && station < to {
+            out.push(pair[1]);
+        }
+    }
+    out.push(at_station(line, to));
+    out
+}
+
+/// The stretch of the segment `a + t * [dx, dy]` within `limit` of an edge, as a range of `t`.
+///
+/// The points within `limit` of an edge form a convex set, a rectangle with a disc at each end, so
+/// there is one range at most.
+fn near(a: Point, [dx, dy]: Point, edge: &[Point], limit: f64) -> Option<(f64, f64)> {
+    let size = dx.hypot(dy);
+    // `min` and `max` ignore a value that is not a number, so it is excluded first.
+    let ends = edge.as_flattened().iter().sum::<f64>();
+    if !(a[0] + a[1] + size + ends + limit).is_finite() {
+        return None;
+    }
+    let mut range: Option<(f64, f64)> = None;
+    let mut add = |low: f64, high: f64| {
+        if low <= high {
+            let (first, last) = range.unwrap_or((low, high));
+            range = Some((first.min(low), last.max(high)));
+        }
+    };
+    for end in edge {
+        let [x, y] = [end[0] - a[0], end[1] - a[1]];
+        let off = (x * dy - y * dx) / size;
+        if off.abs() <= limit {
+            let (middle, half) = ((x * dx + y * dy) / size, (limit * limit - off * off).sqrt());
+            add((middle - half) / size, (middle + half) / size);
+        }
+    }
+    let [ex, ey] = [edge[1][0] - edge[0][0], edge[1][1] - edge[0][1]];
+    let width = ex.hypot(ey);
+    if width > 0. {
+        let [ux, uy] = [ex / width, ey / width];
+        let [x, y] = [a[0] - edge[0][0], a[1] - edge[0][1]];
+        // Along the edge, then across it: the start, the rate, and the allowed range.
+        let sides = [
+            (x * ux + y * uy, dx * ux + dy * uy, 0., width),
+            (x * uy - y * ux, dx * uy - dy * ux, -limit, limit),
+        ];
+        let (mut low, mut high) = (0_f64, 1_f64);
+        for (start, rate, least, most) in sides {
+            if rate != 0. {
+                let (one, two) = ((least - start) / rate, (most - start) / rate);
+                (low, high) = (low.max(one.min(two)), high.min(one.max(two)));
+            } else if !(least..=most).contains(&start) {
+                high = f64::NEG_INFINITY;
+            }
+        }
+        add(low, high);
+    }
+    range.filter(|(low, high)| *low <= 1. && *high >= 0.)
+}
+
+/// One point of every stretch of `line` that is farther than `limit` from `other`.
+///
+/// The whole line is examined, not samples of it. A stretch never meets `other`, so when that is a
+/// closed ring the stretch is inside it or outside it as a whole, and its point shows which.
+pub(super) fn apart(line: &[Point], other: &[Point], limit: f64) -> Vec<Point> {
+    /// Rounding between two ranges that touch.
+    const GAP: f64 = 1.0e-6;
+    let mut found = Vec::new();
+    for pair in line.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let step = [b[0] - a[0], b[1] - a[1]];
+        let size = step[0].hypot(step[1]);
+        if size == 0. {
+            continue;
+        }
+        let mut ranges: Vec<_> = other
+            .windows(2)
+            .filter_map(|edge| near(a, step, edge, limit))
+            .collect();
+        ranges.sort_by(|a, b| a.0.total_cmp(&b.0));
+        ranges.push((1., 1.));
+        let mut reached = 0_f64;
+        for (low, high) in ranges {
+            let gap = (low - reached) * size;
+            if gap > GAP || gap.is_nan() {
+                let t = (low + reached) / 2.;
+                found.push([a[0] + t * step[0], a[1] + t * step[1]]);
+            }
+            reached = reached.max(high);
+        }
+    }
+    found
+}
+
 /// Even-odd test against an implicitly closed ring.
 pub(super) fn inside(ring: &[Point], query: Point) -> bool {
     let mut found = false;

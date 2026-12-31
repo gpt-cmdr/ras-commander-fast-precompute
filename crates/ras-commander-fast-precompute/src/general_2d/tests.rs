@@ -1573,7 +1573,15 @@ fn an_internal_line_visits_each_cell_and_face_once_and_in_order() {
             m.table(&cells).cells[6] = N(9.);
         }),
         (
-            "does not pass from cell 26 to cell 27 at station 8.05",
+            "does not pass from cell 26 to cell 27 at station 7.94",
+            &|m| {
+                m.table(&cells).cells[3] = N(7.95);
+                m.table(&cells).cells[6] = N(7.95);
+            },
+        ),
+        // The last 0.05 of the interval is in the next cell.
+        (
+            "does not cross compiled cell 26 at stations 0 to 8.05",
             &|m| {
                 m.table(&cells).cells[3] = N(8.05);
                 m.table(&cells).cells[6] = N(8.05);
@@ -1749,13 +1757,14 @@ fn a_hydrograph_that_misses_the_window_is_reported_in_hours() {
 }
 
 /// Give the internal line another course, other cells with their end stations, and a face chain.
-fn move_middle(line: [[f64; 2]; 2], cells: &[(i32, f64)], chain: &[[f64; 2]]) -> Model {
+fn move_middle(line: &[[f64; 2]], cells: &[(i32, f64)], chain: &[[f64; 2]]) -> Model {
     let mut m = Model::new(Release::V702);
-    let arc = |line: &[[f64; 2]; 2]| coordinates("BC Line Arc", line, 2);
-    let mut texts = vec![(arc(&MIDDLE), arc(&line))];
-    for (key, end) in [("Start", 0), ("Middle", 0), ("End", 1)] {
+    let arc = |line: &[[f64; 2]]| coordinates("BC Line Arc", line, 2);
+    let mut texts = vec![(arc(&MIDDLE), arc(line))];
+    let last = line.len() - 1;
+    for (key, end, new) in [("Start", 0, 0), ("Middle", 0, 0), ("End", 1, last)] {
         let card = |p: [f64; 2]| format!("BC Line {key} Position= {} , {} ", p[0], p[1]);
-        texts.push((card(MIDDLE[end]), card(line[end])));
+        texts.push((card(MIDDLE[end]), card(line[new])));
     }
     for (old, new) in texts {
         assert_eq!(m.geometry.matches(&old).count(), 1, "{old}");
@@ -1764,6 +1773,9 @@ fn move_middle(line: [[f64; 2]; 2], cells: &[(i32, f64)], chain: &[[f64; 2]]) ->
     let points = &mut m.table(&format!("{LINES}/Polyline Points")).cells;
     points.truncate(8);
     points.extend(numbers(line.as_flattened()));
+    let count = line.len() as f64;
+    m.table(&format!("{LINES}/Polyline Info")).cells[9] = N(count);
+    m.table(&format!("{LINES}/Polyline Parts")).cells[5] = N(count);
     let end = cells[cells.len() - 1].1;
     m.table(&format!("{LINES}/Attributes")).cells[11] = N(end);
     let (mut rows, mut start) = (Vec::new(), 0.);
@@ -1783,18 +1795,18 @@ fn an_internal_face_chain_has_a_face_of_every_crossed_cell() {
     let line = [[22., 32.], [52., 32.]];
     let cells = [(26, 8.), (27, 18.), (28, 28.), (29, 30.)];
     let row = [20., 30., 40., 50.].map(|x| [x, 30.]);
-    move_middle(line, &cells, &row).admit().unwrap();
+    move_middle(&line, &cells, &row).admit().unwrap();
 
     // A diagonal line clips a corner of cell 27 on its way from cell 26 to cell 35.
     let line = [[22., 31.], [39., 49.]];
     let total = 17_f64.hypot(18.);
     let cells = [(26, total * 8. / 17.), (27, total / 2.), (35, total)];
     let below = [[20., 30.], [30., 30.], [30., 40.], [30., 50.], [40., 50.]];
-    move_middle(line, &cells, &below).admit().unwrap();
+    move_middle(&line, &cells, &below).admit().unwrap();
     // This chain keeps to the other side: joined, advancing, with the same ends, and each of its
     // faces borders a crossed cell. It meets cell 27 at a corner only.
     let above = [[20., 30.], [20., 40.], [30., 40.], [30., 50.], [40., 50.]];
-    move_middle(line, &cells, &above).refused("its face chain has no face of crossed cell 27");
+    move_middle(&line, &cells, &above).refused("its face chain has no face of crossed cell 27");
 }
 
 #[test]
@@ -1809,7 +1821,7 @@ fn a_line_may_cross_several_cells_around_the_point_where_its_chain_stops() {
     let ends = [at(30.), at(40.), at(50.), at(crossing), total];
     let cells: Vec<(i32, f64)> = [18, 19, 20, 21, 29].into_iter().zip(ends).collect();
     let mut row = [20., 30., 40., 50.].map(|x| [x, 30.]);
-    move_middle(line, &cells, &row).admit().unwrap();
+    move_middle(&line, &cells, &row).admit().unwrap();
 
     // The same line drawn the other way starts with the two cells.
     let stations = [0., ends[0], ends[1], ends[2], ends[3]];
@@ -1818,7 +1830,7 @@ fn a_line_may_cross_several_cells_around_the_point_where_its_chain_stops() {
         .zip(stations.into_iter().rev().map(|station| total - station))
         .collect();
     row.reverse();
-    move_middle([line[1], line[0]], &turned, &row)
+    move_middle(&[line[1], line[0]], &turned, &row)
         .admit()
         .unwrap();
 
@@ -1828,9 +1840,128 @@ fn a_line_may_cross_several_cells_around_the_point_where_its_chain_stops() {
     let cells = [(26, 8.), (27, 9.), (35, 18.), (36, 19.), (44, 21.)];
     let cells = cells.map(|(cell, x)| (cell, x * 2_f64.sqrt()));
     let below = [[20., 30.], [30., 30.], [30., 40.], [30., 50.], [40., 50.]];
-    move_middle(line, &cells, &below).admit().unwrap();
+    move_middle(&line, &cells, &below).admit().unwrap();
     let above = [[20., 30.], [20., 40.], [30., 40.], [30., 50.], [40., 50.]];
-    move_middle(line, &cells, &above).refused("its face chain has no face of crossed cell 27");
+    move_middle(&line, &cells, &above).refused("its face chain has no face of crossed cell 27");
+}
+
+#[test]
+fn stretches_of_a_line_apart_from_another_are_found_exactly() {
+    let apart = |line: &[[f64; 2]], other: &[[f64; 2]], limit| {
+        super::mesh::apart(line, other, limit)
+            .iter()
+            .map(|point| point.map(|v| (v * 1000.).round() / 1000.))
+            .collect::<Vec<_>>()
+    };
+    let base = [[0., 0.], [10., 0.]];
+    let none: [[f64; 2]; 0] = [];
+    // Parallel, on the limit and past it.
+    assert_eq!(apart(&[[1., 1.], [9., 1.]], &base, 1.), none);
+    assert_eq!(apart(&[[1., 1.1], [9., 1.1]], &base, 1.), [[5., 1.1]]);
+    // Round the end of the edge: 3 past it at a height of 4 is 5 away.
+    assert_eq!(apart(&[[5., 4.], [13., 4.]], &base, 5.), none);
+    assert_eq!(apart(&[[5., 4.], [15., 4.]], &base, 5.), [[14., 4.]]);
+    // Across the edge: one stretch on each side of it.
+    assert_eq!(
+        apart(&[[5., -3.], [5., 3.]], &base, 1.),
+        [[5., -2.], [5., 2.]]
+    );
+    // Two edges with a gap of 0.2 between their ranges, and none.
+    let pair = |x: f64| [[0., 0.], [4., 0.], [4., 90.], [x, 90.], [x, 0.], [20., 0.]];
+    assert_eq!(
+        apart(&[[1., -1.], [19., -1.]], &pair(6.2), 1.4),
+        [[5.1, -1.]]
+    );
+    assert_eq!(apart(&[[1., -1.], [19., -1.]], &pair(5.), 1.4), none);
+    // A repeated vertex adds nothing, and a value that is not a number is never near.
+    assert_eq!(apart(&[[1., 0.], [1., 0.], [2., 0.]], &base, 1.), none);
+    assert_eq!(
+        super::mesh::apart(&[[1., 0.], [f64::NAN, 0.]], &base, 1.).len(),
+        1
+    );
+}
+
+#[test]
+fn an_internal_line_stays_inside_each_listed_cell() {
+    // Cells 26 and 27 lie below y = 40, cell 34 above cell 26.
+    let row = [20., 30., 40.].map(|x| [x, 40.]);
+    let run = |line: &[[f64; 2]]| {
+        let steps = line.windows(2);
+        let total: f64 = steps
+            .map(|s| (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1]))
+            .sum();
+        // The line is level where it passes from cell 26 to cell 27 and at its end.
+        move_middle(line, &[(26, total - 8.), (27, total)], &row)
+    };
+    run(&[[22., 39.9], [38., 39.9]]).admit().unwrap();
+    // A detour inside cell 26, and one that only touches its edge.
+    for y in [39.5, 40.] {
+        let line = [
+            [22., 39.9],
+            [22.5, 39.9],
+            [23., y],
+            [23.5, 39.9],
+            [38., 39.9],
+        ];
+        run(&line).admit().unwrap();
+    }
+    // A short excursion into cell 34, between stations 0.6 and 1.9.
+    let detour = [
+        [22., 39.9],
+        [22.5, 39.9],
+        [23., 40.5],
+        [23.5, 39.9],
+        [38., 39.9],
+    ];
+    run(&detour).refused("Middle does not cross compiled cell 26 at stations 0 to 8.56");
+    // Two vertices past the edge, and one far out of a long cell interval.
+    let detour = [
+        [22., 39.9],
+        [25., 39.9],
+        [25., 40.1],
+        [25.1, 40.1],
+        [25.1, 39.9],
+        [38., 39.9],
+    ];
+    run(&detour).refused("Middle does not cross compiled cell 26");
+}
+
+#[test]
+fn an_external_line_meets_no_narrow_spur_or_notch_of_the_perimeter() {
+    let document = Document::decode("geometry", geometry_text().into_bytes()).unwrap();
+    let mut text = geometry_text::parse(&document).unwrap();
+    let along = |text: &geometry_text::Geometry, x: f64| {
+        super::boundaries::along_perimeter("West", &[[x, 15.], [x, 45.]], text)
+    };
+    along(&text, -1.).unwrap();
+    // The area reaches 3 out between y = 30.1 and 30.3. No even step along the line falls there.
+    let spur = |depth: f64| {
+        let mut ring = RING.to_vec();
+        ring.splice(
+            4..4,
+            [[0., 30.3], [-depth, 30.3], [-depth, 30.1], [0., 30.1]],
+        );
+        ring
+    };
+    text.area.perimeter = spur(3.);
+    let error = along(&text, -1.).unwrap_err();
+    assert_refusal(&*error, "West runs inside the 2D flow area");
+    // A shorter spur stays clear of the line.
+    text.area.perimeter = spur(0.5);
+    along(&text, -1.).unwrap();
+
+    // The perimeter withdraws 5 between the same heights. The line passes the narrow mouth on the
+    // perimeter, so only the faces are far from it.
+    let line = [[0., 45.], [0., 15.]];
+    let follow = |depth: f64| {
+        let mut path = spur(-depth)[3..9].to_vec();
+        path[0] = line[0];
+        path[5] = line[1];
+        super::boundaries::follow(&path, &line, 2.)
+    };
+    assert!(follow(0.));
+    assert!(follow(1.9));
+    assert!(!follow(5.));
 }
 
 #[test]
@@ -1841,8 +1972,8 @@ fn an_internal_face_chain_may_stop_level_with_the_end_of_the_line() {
     let at = |x: f64| total * (x - 22.) / 36.;
     let cells = [(26, at(30.)), (27, at(40.)), (28, at(50.)), (29, total)];
     let mut row = [20., 30., 40., 50., 60.].map(|x| [x, 30.]);
-    move_middle(line, &cells, &row).admit().unwrap();
-    move_middle(line, &cells, &row[..4]).refused("face chain does not end at the line");
+    move_middle(&line, &cells, &row).admit().unwrap();
+    move_middle(&line, &cells, &row[..4]).refused("face chain does not end at the line");
 
     // No native chain starts that way.
     let turned = [
@@ -1852,7 +1983,7 @@ fn an_internal_face_chain_may_stop_level_with_the_end_of_the_line() {
         (26, total),
     ];
     row.reverse();
-    move_middle([line[1], line[0]], &turned, &row).refused("face chain does not end at the line");
+    move_middle(&[line[1], line[0]], &turned, &row).refused("face chain does not end at the line");
 }
 
 #[test]

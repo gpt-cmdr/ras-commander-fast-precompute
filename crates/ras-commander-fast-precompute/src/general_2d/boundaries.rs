@@ -8,7 +8,7 @@ use super::{
     compiled::{BREAKLINES, Compiled, LINES, NODES},
     flow::{Flow, Forcing},
     geometry_text::{Geometry, Point},
-    mesh::{self, Mesh, at_station, distance, inside, length, project},
+    mesh::{self, Mesh, apart, at_station, distance, inside, length, part, project},
     refuse,
 };
 use crate::R;
@@ -38,35 +38,30 @@ fn beside(text: &Geometry) -> f64 {
     1. + 0.1 * spacing.fold(f64::INFINITY, |low, v| low.min(*v))
 }
 
-/// The vertices of a line and `steps` even stations along it.
-fn samples(line: &[Point], steps: usize) -> Vec<Point> {
-    let step = length(line) / steps as f64;
-    let mut points = line.to_vec();
-    points.extend((0..=steps).map(|n| at_station(line, step * n as f64)));
-    points
-}
-
 /// An external line runs along the perimeter, on it or outside it.
-fn along_perimeter(name: &str, line: &[Point], text: &Geometry) -> R<()> {
+pub(super) fn along_perimeter(name: &str, line: &[Point], text: &Geometry) -> R<()> {
     let limit = beside(text);
     let mut ring = text.area.perimeter.clone();
     ring.push(ring[0]);
-    for point in samples(line, 64) {
-        let away = project(&ring, point).2;
-        if away > STATION && inside(&ring, point) {
-            return refuse(format!(
-                "external boundary line {name} runs inside the 2D flow area, {away:.3} from its \
-                 perimeter"
-            ));
-        }
-        if away.is_nan() || away > limit {
-            return refuse(format!(
-                "external boundary line {name} runs {away:.3} from the perimeter, more than \
-                 {limit:.3}"
-            ));
-        }
+    let mut clear = apart(line, &ring, STATION).into_iter();
+    if let Some(point) = clear.find(|point| inside(&ring, *point)) {
+        return refuse(format!(
+            "external boundary line {name} runs inside the 2D flow area, {:.3} from its perimeter",
+            project(&ring, point).2
+        ));
+    }
+    if let Some(point) = apart(line, &ring, limit).first() {
+        return refuse(format!(
+            "external boundary line {name} runs {:.3} from the perimeter, more than {limit:.3}",
+            project(&ring, *point).2
+        ));
     }
     Ok(())
+}
+
+/// Two lines stay within `limit` of each other over their whole length.
+pub(super) fn follow(path: &[Point], line: &[Point], limit: f64) -> bool {
+    apart(line, path, limit).is_empty() && apart(path, line, limit).is_empty()
 }
 
 /// Compiled feature polylines, each of one part.
@@ -271,12 +266,9 @@ fn external(name: &str, line: &[Point], rows: &[Row], mesh: &Mesh, limit: f64) -
     }
     let mut path: Vec<Point> = chain.iter().flat_map(|face| face[1..].to_vec()).collect();
     path.insert(0, chain[0][0]);
-    let far = |away: f64| away.is_nan() || away > limit;
-    let far = samples(line, 4 * rows.len())
-        .into_iter()
-        .any(|point| far(project(&path, point).2))
-        || chain[1..].iter().any(|face| far(project(line, face[0]).2));
-    if far {
+    // The first and the last face may go on past the ends of the line.
+    let covered = part(&path, before, length(&path) - (last_length - within));
+    if !follow(&covered, line, limit) {
         return refuse(format!(
             "external boundary line {name}: its faces do not follow the authored line"
         ));
@@ -345,11 +337,9 @@ fn internal(
         let ring = mesh.outline(cell);
         let mut closed = ring.clone();
         closed.push(ring[0]);
-        let crossed = [0.01, 0.25, 0.5, 0.75, 0.99].iter().all(|t| {
-            let point = at_station(line, start + (end - start) * t);
-            inside(&ring, point) || project(&closed, point).2 <= error
-        });
-        if !crossed {
+        // Every stretch of the line between the stations that is clear of the outline is inside it.
+        let clear = apart(&part(line, start, end), &closed, error);
+        if !clear.iter().all(|point| inside(&ring, *point)) {
             return refuse(format!(
                 "internal boundary line {name} does not cross compiled cell {cell} at stations \
                  {start} to {end}"

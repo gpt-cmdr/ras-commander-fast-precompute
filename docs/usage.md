@@ -127,13 +127,14 @@ not a refusal; it exits with 2. That includes a geometry file that the writer ca
   and the matching faces. Each of those cells has a value from the region's table. A cell outside the region
   needs only a finite, positive value when the geometry has a land cover layer, because this route does not
   read the layer. Without a layer, every cell outside the region has the default Manning's n.
-- **External boundary lines.** The line runs on the perimeter or outside it, at most 1 ft plus a tenth of
-  the smaller authored cell spacing away. Its faces are the perimeter faces it covers.
-- **Internal boundary lines.** The listed cells cover the whole line, each once, and the line passes from
-  one to the next through a face they share. Its face chain runs beside the listed cells, and never visits a face or
-  point twice or turns back. It joins the face points nearest to the line's ends, or stops at a point already level
-  with the end of the line. It has a face of every listed cell, except in an unbroken run of cells at either end of
-  the line that all have the point where the chain stops as a corner.
+- **External boundary lines.** The whole line runs on the perimeter or outside it, at most 1 ft plus a tenth of
+  the smaller authored cell spacing away. Its faces are the perimeter faces it covers, and no part of them is
+  farther than that from the line.
+- **Internal boundary lines.** The listed cells cover the whole line, each once. The line stays inside each cell over
+  its whole station interval, and passes from one to the next through a face they share. Its face chain runs beside
+  the listed cells, and never visits a face or point twice or turns back. It joins the face points nearest to the
+  line's ends, or stops at a point already level with the end of the line. It has a face of every listed cell, except
+  in an unbroken run of cells at either end of the line that all have the point where the chain stops as a corner.
 - **Titles.** None starts with a section heading of the sidecars, because the solver finds sections by
   heading.
 

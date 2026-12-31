@@ -98,6 +98,11 @@ is six native bundles of one model, so these limits apply:
   [internal-line test](validation.md#general-2d-route). The route cannot tell them from a chain that belongs elsewhere.
   The same test found three more native lines that are refused: one whose chain uses a face
   twice, and two whose cell stations overlap where the line leaves a cell and enters it again.
+- **What the face-chain check of an internal line shows.** The chain is a connected path beside the listed cells, from
+  one end of the line to the other. It is not shown to be the one path that HEC-RAS would choose. fast-unsteady does
+  not use it for the inflow: it divides the flow by the station lengths in `Internal Cells`, which are checked exactly.
+  A chain that stops level with the end of the line cannot stop far from it, because each of its faces borders a listed
+  cell and those cells cover the line and nothing else.
 - **Flow area between two rows of a face table** is not limited, because native tables are thinned and some steps
   gain more than the length of the face allows. Each row is limited on its own.
 - **Property tables dated in UTC.** `ras-preprocess build-hdf` writes `Property Tables Last Computed` in UTC, but
