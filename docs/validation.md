@@ -58,9 +58,9 @@ In both releases the bundle built here from the `-1` plan matched its native fil
 7.0.2 text apart from the folder path. The text-only geometries have no layer, and this route
 [refuses them](known-gaps.md#general-2d-route).
 
-**Internal boundary lines.** 289 invented lines were added to the same mesh and compiled by HEC-RAS 7.0.2: 69 chosen
-because two or more crossed cells lie past the face point nearest to one end, and 220 at random. HEC-RAS 6.6 compiled the
-220 random lines to the same cells and faces. These runs have no retained receipt:
+**Internal boundary lines.** 289 invented lines were added to the same mesh and compiled by HEC-RAS 7.0.2. Of
+these, 220 are random. Another 53 were chosen because two or more crossed cells lie past the face point nearest to one
+end, with 16 lines for comparison. HEC-RAS 6.6 compiled the 220 random lines to the same cells and faces. These runs have no retained receipt:
 
 - The chain stops at a face point, and the line may go on through one to three cells around it. All of them have that
   point as a corner, and none needs a face of the chain.

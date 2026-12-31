@@ -95,8 +95,8 @@ is six native bundles of one model, so these limits apply:
   have external lines within about 1 ft of the perimeter.
 - **Internal lines that clip a cell corner** between their ends are refused if the compiled face chain passes that
   corner without a face of the cell. HEC-RAS writes such chains for some lines: 5 of 220 random lines in the
-  [test below](validation.md#general-2d-route). The route cannot tell them from a chain that belongs elsewhere. Moving
-  the line slightly helps. The same test found three more native lines that are refused: one whose chain uses a face
+  [internal-line test](validation.md#general-2d-route). The route cannot tell them from a chain that belongs elsewhere.
+  The same test found three more native lines that are refused: one whose chain uses a face
   twice, and two whose cell stations overlap where the line leaves a cell and enters it again.
 - **Flow area between two rows of a face table** is not limited, because native tables are thinned and some steps
   gain more than the length of the face allows. Each row is limited on its own.
