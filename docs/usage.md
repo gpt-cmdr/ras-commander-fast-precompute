@@ -98,7 +98,8 @@ compiled by HEC-RAS 7.0.2 or 6.6. The bundle is written for the release that com
 **Refused.** Everything else, with exit code 3 and the key `general_2d.feature` (`host.processors` for a
 core count). Nothing is written. The report names the record, table or attribute, and gives the target
 host in `host_processors`. A file that cannot be read, or an HDF writer that cannot be started or that fails, is
-not a refusal; it exits with 2. That includes a geometry file that the writer cannot read. The checks are:
+not a refusal; it exits with 2. That includes a geometry file that the writer cannot read. If no writer is given and
+none is beside `fast-precompute`, the command exits with 1. The checks are:
 
 - **Text.** Every record of the project, plan, flow and geometry text is on a known list with a supported
   value. An unknown or repeated record, or a bare carriage return or other control character, is refused.
@@ -133,7 +134,7 @@ not a refusal; it exits with 2. That includes a geometry file that the writer ca
 - **Internal boundary lines.** The listed cells cover the whole line, each once. The line stays inside each cell over
   its whole station interval, and passes from one to the next through a face they share. Its face chain runs beside
   the listed cells, and never visits a face or point twice or turns back. It joins the face points nearest to the
-  line's ends, or stops at a point already level with the end of the line. It has a face of every listed cell, except
+  line's ends, or stops at the first point level with the end of the line. It has a face of every listed cell, except
   in an unbroken run of cells at either end of the line that all have the point where the chain stops as a corner.
 - **Titles.** None starts with a section heading of the sidecars, because the solver finds sections by
   heading.

@@ -378,6 +378,7 @@ fn internal(
     // The chain follows the line: no face point is met twice and none lies behind the last one.
     let mut met = BTreeSet::from([first.points[0]]);
     let mut station = project(line, mesh.points[first.points[0]]).0;
+    let mut before = station;
     for row in rows {
         let point = row.points[1];
         let ahead = project(line, mesh.points[point]).0;
@@ -387,7 +388,7 @@ fn internal(
                 row.face
             ));
         }
-        station = ahead;
+        (before, station) = (station, ahead);
     }
     // The chain has a face of every crossed cell between its ends. The line may go on past the face
     // point where the chain stops, through one or more cells around that point. In native files
@@ -408,18 +409,21 @@ fn internal(
             ));
         }
     }
-    // It joins the face points nearest to the ends of the line. Native chains stop earlier at a
-    // point that is already level with the end of the line; `station` is that of the last point.
-    for (point, end, level) in [
+    // It joins the face points nearest to the ends of the line. Native chains stop earlier at the
+    // first point that is level with the end of the line. `station` is that of the last point and
+    // `before` that of the one before it.
+    let level = |station: f64| station >= total - error;
+    let stopped = level(station) && !level(before);
+    for (point, end, exempt) in [
         (start, line[0], false),
-        (stop, line[line.len() - 1], station >= total - error),
+        (stop, line[line.len() - 1], stopped),
     ] {
         let nearest = mesh
             .points
             .iter()
             .map(|p| distance(*p, end))
             .fold(f64::INFINITY, f64::min);
-        if !level && distance(mesh.points[point], end) > nearest + STATION {
+        if !exempt && distance(mesh.points[point], end) > nearest + STATION {
             return refuse(format!(
                 "internal boundary line {name}: its face chain does not end at the line"
             ));

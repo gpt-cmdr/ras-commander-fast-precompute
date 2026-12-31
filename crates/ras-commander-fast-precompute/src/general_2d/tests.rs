@@ -1975,6 +1975,14 @@ fn an_internal_face_chain_may_stop_level_with_the_end_of_the_line() {
     move_middle(&line, &cells, &row).admit().unwrap();
     move_middle(&line, &cells, &row[..4]).refused("face chain does not end at the line");
 
+    // It stops at the first such point. This chain goes on from (60, 30), which is both level with
+    // the end and nearest to it, to (60, 40).
+    let beyond = [&row[..], &[[60., 40.]]].concat();
+    let level = [[22., 32.], [58., 32.]];
+    let even = [(26, 8.), (27, 18.), (28, 28.), (29, 36.)];
+    move_middle(&level, &even, &row).admit().unwrap();
+    move_middle(&level, &even, &beyond).refused("face chain does not end at the line");
+
     // No native chain starts that way.
     let turned = [
         (29, total - at(50.)),
