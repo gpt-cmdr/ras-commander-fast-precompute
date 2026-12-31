@@ -18,9 +18,11 @@ First release. Experimental; not for regulatory use.
   crates.io.
 - `--general-2d`: an opt-in route without pinned inputs, for one 2D diffusion-wave area compiled by
   HEC-RAS 7.0.2 or 6.6. It supports flow hydrographs on external and internal boundary lines,
-  normal-depth outlets and stage-hydrograph outlets. Every text record and compiled table must be known
-  and consistent; anything else is refused by name with `general_2d.feature`
+  normal-depth outlets and stage-hydrograph outlets (in 7.0.2, a constant stage). Every text record and
+  compiled table must be known and consistent; anything else is refused by name with `general_2d.feature`
   ([docs/usage.md](docs/usage.md#general-2d-route)).
+- `--report` is checked before the build. It cannot replace an input, a bundle file or any file that is not an
+  earlier report, and a build whose report cannot be delivered publishes no bundle.
 - Host-dependent core counts are resolved for the build host (`--host-processors`). A host whose
   count the engine cannot establish is refused rather than guessed.
 - Release commands: `build`, `capabilities` and the read-only `prototype inspect`. Every other

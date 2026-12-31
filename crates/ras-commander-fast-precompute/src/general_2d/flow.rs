@@ -263,6 +263,15 @@ fn block(
             "{scope}: record Flow Hydrograph Slope= does not belong to a stage hydrograph"
         ));
     }
+    // Only a constant stage has a 7.0.2 capture. Its level is not limited: a coastal outlet can
+    // lie below the vertical datum, and native HEC-RAS states no lower bound.
+    let varies = values.iter().any(|value| *value != values[0]);
+    if release == Release::V702 && varies {
+        return refuse(format!(
+            "{scope}: a varying Stage Hydrograph= has no HEC-RAS 7.0.2 evidence; only a constant \
+             stage is supported"
+        ));
+    }
     let use_initial_stage = match cards.get("Stage Hydrograph Use Initial Stage") {
         None | Some("-1") => true,
         // Native 6.6 writes False. No 7.0.2 capture shows what an explicit 0 becomes.

@@ -66,6 +66,9 @@ Rules:
 - Input files are never modified. The CLI snapshots the project folder before and after the build
   and fails if anything changed.
 - The build report (`fast-precompute-build/v1`) lists each output with its size and SHA-256.
+- `--report FILE` needs an existing folder. It cannot name `NEW_DIR` or a path inside it, a project file
+  (`Project.*` in the project folder), or an existing file that is not an earlier report. These are checked
+  before the build. If the report cannot be delivered, the command exits with 1 and publishes no bundle.
 
 ## General 2D route
 
@@ -83,6 +86,7 @@ compiled by HEC-RAS 7.0.2 or 6.6. The bundle is written for the release that com
 | --- | --- |
 | Inflows | Inline `Flow Hydrograph=` ordinates, constant or varying, on external and internal boundary lines |
 | Outlets | One or more normal-depth lines, or one `Stage Hydrograph=` line |
+| Stage ordinates | One constant stage in 7.0.2; constant or varying in 6.6. Any finite value, below the datum included |
 | `Stage Hydrograph Use Initial Stage` | Absent or `-1` in 7.0.2; absent, `-1` or `0` in 6.6 |
 | Time step | Fixed, or by the representative-length Courant number |
 | Warm-up | `UNET D2 TotalICTime`, `UNET D2 RampUpFraction` and the `UNET` warm-up cards |
@@ -91,22 +95,48 @@ compiled by HEC-RAS 7.0.2 or 6.6. The bundle is written for the release that com
 | Geometry source | `.gNN.hdf` from HEC-RAS, or from `ras-preprocess build-hdf` |
 
 **Refused.** Everything else, with exit code 3 and the key `general_2d.feature` (`host.processors` for a
-core count). Nothing is written. The report names the record, table or attribute. The checks are:
+core count). Nothing is written. The report names the record, table or attribute, and gives the target
+host in `host_processors`. A file that cannot be read or an HDF writer that cannot be started is not a
+refusal; it exits with 2. The checks are:
 
-- Every record of the project, plan, flow and geometry text is on a known list with a supported value.
-  An unknown or repeated record, or a bare carriage return or other control character, is refused.
-- Every group, attribute and dataset of the compiled geometry is known, with its native type and shape.
-- The compiled mesh, settings, roughness and hydraulic tables agree with the geometry text and with each
-  other.
-- The faces of an external boundary line are the perimeter faces its authored polyline covers. The cells
-  of an internal line are the cells its polyline crosses.
-- Titles do not start with a section heading of the sidecars, because the solver finds sections by heading.
+- **Text.** Every record of the project, plan, flow and geometry text is on a known list with a supported
+  value. An unknown or repeated record, or a bare carriage return or other control character, is refused.
+  A mesh setting must be valid in the global records and in the area records, although only the area value
+  is used.
+- **Project.** The project declares the selected plan, its geometry and its flow file, each once and outside
+  the description.
+- **Inventory.** Every group, attribute name and dataset of the compiled geometry is known, with its native
+  type and shape. If the geometry names an infiltration layer, all six infiltration tables must be there.
+- **Units.** The `Units` attributes are the US Customary ones, on the same tables as in native files. The
+  text of the other table attributes (`Row`, `Column` and so on) is copied, not checked.
+- **Age.** The compiled `Data Date` equals the mesh date of the geometry text in 6.6. In 7.0.2, which writes
+  the time of its own refresh, it is not earlier.
+- **Mesh.** The cells, faces and face points agree with each other and with the authored cell points and
+  perimeter. No table holds a NaN or an infinity, except the minimum elevation of ghost cells.
+- **Hydraulic tables.** Each cell starts with no volume at its minimum elevation, never loses volume, and
+  gains no more than its surface area allows. Each face starts with no area at its minimum elevation, which is
+  not below its cells. In 7.0.2 the elevation of each face point is the end of the face profiles that meet there.
+- **Roughness.** A calibration region holds exactly the cells whose center is inside the authored polygon,
+  and the matching faces. Each of those cells has a value from the region's table. A cell outside the region
+  needs only a finite, positive value when the geometry has a land cover layer, because this route does not
+  read the layer. Without a layer, every cell outside the region has the default Manning's n.
+- **External boundary lines.** The line runs on the perimeter or outside it, at most 1 ft plus a tenth of
+  the smaller authored cell spacing away. Its faces are the perimeter faces it covers.
+- **Internal boundary lines.** The listed cells cover the whole line, each once, and the line passes from
+  one to the next through a face they share. Its face chain starts and ends at the line's ends, runs beside the
+  listed cells, and never visits a face or point twice or turns back.
+- **Titles.** None starts with a section heading of the sidecars, because the solver finds sections by
+  heading.
 
 **Core counts.** HEC-RAS 7.0.2 writes the host's processor count for an automatic core card (`0`). The
 route takes that count from `--host-processors N`, then `FAST_PRECOMPUTE_HOST_PROCESSORS`, then the build
 host, on Windows and Linux, with no upper limit of 8. A card above the count is refused, not clamped.
 `--cores N` sets every core card, in the plan HDF and in the bundle's plan copy. HEC-RAS 6.6 keeps an
 automatic card as `0`.
+
+**Geometry from fast-preprocess.** `ras-preprocess build-hdf` writes the infiltration layer and its tables only
+when `--infiltration` names the layer. The route accepts the geometry with both or with neither, but only the
+first matches what HEC-RAS compiles for a project with an infiltration layer.
 
 **6.6 project path.** The 6.6 boundary sidecar holds an absolute Windows path. On another system, set
 `FAST_PRECOMPUTE_66_PROJECT_FILENAME` as for the pinned 6.6 route.

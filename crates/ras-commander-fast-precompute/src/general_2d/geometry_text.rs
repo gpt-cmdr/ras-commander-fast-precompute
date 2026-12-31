@@ -10,6 +10,7 @@ use super::{
     text::{Document, Record, count, decimal, fixed_rows, records},
 };
 use crate::R;
+use chrono::NaiveDateTime;
 
 pub(super) type Point = [f64; 2];
 
@@ -30,6 +31,8 @@ pub(super) struct Area {
     pub(super) name: String,
     pub(super) perimeter: Vec<Point>,
     pub(super) points: Vec<Point>,
+    /// When the perimeter or the cell points last changed.
+    pub(super) stamp: NaiveDateTime,
     /// Shift dx, shift dy, spacing dx, spacing dy. A blank field is `None`.
     pub(super) generation: [Option<f64>; 4],
     pub(super) mannings: f64,
@@ -68,6 +71,11 @@ pub(super) struct Regions {
     pub(super) name: String,
     pub(super) table: Vec<(String, f64)>,
     pub(super) polygon: Vec<Point>,
+}
+
+/// The mesh date spelling the geometry text and the compiled geometry share.
+pub(super) fn mesh_date(text: &str) -> Option<NaiveDateTime> {
+    NaiveDateTime::parse_from_str(text, "%d%b%Y %H:%M:%S").ok()
 }
 
 struct Reader<'a> {
@@ -226,14 +234,12 @@ fn area(reader: &mut Reader<'_>) -> R<Area> {
         );
     }
     let points = reader.points("Storage Area 2D Points", 2, 1)?;
-    let stamp = reader.take("Storage Area 2D PointsPerimeterTime")?.trim();
-    // HEC-RAS 7.0.2 restamps the mesh when it refreshes a geometry, so the compiled date may
-    // differ. The mesh is tied to this text by content instead.
-    if chrono::NaiveDateTime::parse_from_str(stamp, "%d%b%Y %H:%M:%S").is_err() {
+    let text = reader.take("Storage Area 2D PointsPerimeterTime")?.trim();
+    let Some(stamp) = mesh_date(text) else {
         return refuse(format!(
-            "geometry record Storage Area 2D PointsPerimeterTime={stamp} is not a mesh date"
+            "geometry record Storage Area 2D PointsPerimeterTime={text} is not a mesh date"
         ));
-    }
+    };
     let mannings = reader.number("Storage Area Mannings", 0.001, 10.0)?;
     let mut settings = [0.0; 7];
     for (slot, key) in settings.iter_mut().zip(TABLE_SETTINGS) {
@@ -243,6 +249,7 @@ fn area(reader: &mut Reader<'_>) -> R<Area> {
         name,
         perimeter,
         points,
+        stamp,
         generation,
         mannings,
         settings,

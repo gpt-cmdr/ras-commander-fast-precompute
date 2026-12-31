@@ -10,6 +10,7 @@ use super::{
     refuse,
 };
 use crate::R;
+use chrono::NaiveDateTime;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Authored coordinates carry 16 characters, so they match the compiled ones far closer.
@@ -73,6 +74,29 @@ pub(super) fn inside(ring: &[Point], query: Point) -> bool {
                     + point[0]
         {
             found = !found;
+        }
+        previous = point;
+    }
+    found
+}
+
+/// [`inside`] for many points: each polygon edge visits only the points at its own height.
+fn members(ring: &[Point], points: &[Point]) -> Vec<bool> {
+    let mut order: Vec<usize> = (0..points.len()).collect();
+    order.sort_by(|a, b| points[*a][1].total_cmp(&points[*b][1]));
+    let mut found = vec![false; points.len()];
+    let mut previous = ring[ring.len() - 1];
+    for &point in ring {
+        let (low, high) = (point[1].min(previous[1]), point[1].max(previous[1]));
+        let first = order.partition_point(|at| points[*at][1] < low);
+        for &at in order[first..]
+            .iter()
+            .take_while(|at| points[**at][1] < high)
+        {
+            let [x, y] = points[at];
+            if x < (previous[0] - point[0]) * (y - point[1]) / (previous[1] - point[1]) + point[0] {
+                found[at] = !found[at];
+            }
         }
         previous = point;
     }
@@ -150,11 +174,16 @@ impl Mesh {
         line
     }
 
+    /// Faces of a cell with their orientation.
+    pub(super) fn sides(&self, cell: usize) -> &[(usize, i32)] {
+        let (start, count) = self.cell_info[cell];
+        &self.cell_faces[start..start + count]
+    }
+
     /// The closed outline of a real cell, without repeating the first point.
     pub(super) fn outline(&self, cell: usize) -> Vec<Point> {
-        let (start, count) = self.cell_info[cell];
         let mut ring = Vec::new();
-        for &(face, orientation) in &self.cell_faces[start..start + count] {
+        for &(face, orientation) in self.sides(cell) {
             let mut line = self.face(face);
             if orientation < 0 {
                 line.reverse();
@@ -254,9 +283,6 @@ pub(super) fn verify(compiled: &Compiled, text: &Geometry) -> R<Mesh> {
     let total = centers.len();
     let faces = compiled.rows(&compiled.path("Faces Cell Indexes"));
     let points = compiled.points(&compiled.path("FacePoints Coordinate"))?;
-    if points.iter().flatten().any(|v| !v.is_finite()) {
-        return refuse("compiled table FacePoints Coordinate holds a nonfinite value");
-    }
     let pairs = |name: &str, limit: usize| -> R<Vec<[usize; 2]>> {
         Ok(indexes(compiled, name, limit)?.as_chunks::<2>().0.to_vec())
     };
@@ -289,7 +315,7 @@ pub(super) fn verify(compiled: &Compiled, text: &Geometry) -> R<Mesh> {
     topology(compiled, &mut mesh, total)?;
     shapes(compiled, &mesh, text, &centers)?;
     hydraulic_tables(compiled, &mesh)?;
-    roughness(compiled, &mesh, text)?;
+    roughness(compiled, &mesh, text, &centers)?;
     Ok(mesh)
 }
 
@@ -364,6 +390,11 @@ fn settings(compiled: &Compiled, text: &Geometry) -> R<()> {
     if table.index(0, "Cell Count")? as usize != area.points.len() {
         return refuse("the compiled cell count differs from the geometry text");
     }
+    dates(
+        compiled.release,
+        area.stamp,
+        &compiled.label(&root, "Data Date")?,
+    )?;
     let extents = compiled.numbers("/Geometry", "Extents")?;
     if extents.len() != 4
         || extents
@@ -374,6 +405,26 @@ fn settings(compiled: &Compiled, text: &Geometry) -> R<()> {
         return refuse("the compiled geometry extents differ from Viewing Rectangle=");
     }
     Ok(())
+}
+
+/// The compiled mesh is not older than the authored one.
+///
+/// HEC-RAS 6.6 and fast-preprocess copy the date of the text. HEC-RAS 7.0.2 writes the time of
+/// its own refresh, so there only a compiled date before the authored date proves a stale mesh.
+fn dates(release: Release, authored: NaiveDateTime, compiled: &str) -> R<()> {
+    let known = super::geometry_text::mesh_date(compiled);
+    let current = known.is_some_and(|date| match release {
+        Release::V702 => date >= authored,
+        Release::V66 => date == authored,
+    });
+    if current {
+        return Ok(());
+    }
+    refuse(format!(
+        "the compiled mesh has Data Date {compiled:?}, but the geometry text was last changed at \
+         {}; recompute the geometry",
+        authored.format("%d%b%Y %H:%M:%S")
+    ))
 }
 
 fn topology(compiled: &Compiled, mesh: &mut Mesh, total: usize) -> R<()> {
@@ -416,7 +467,12 @@ fn topology(compiled: &Compiled, mesh: &mut Mesh, total: usize) -> R<()> {
     let path = compiled.path("Cells FacePoint Indexes");
     let corners = compiled.i32s(&path)?;
     let width = corners.len() / total;
-    for (cell, row) in corners.chunks_exact(width.max(1)).enumerate() {
+    if width < 3 || corners.len() != width * total {
+        return refuse(format!(
+            "compiled table {path} has no room for cell corners"
+        ));
+    }
+    for (cell, row) in corners.chunks_exact(width).enumerate() {
         let (start, count) = mesh.cell_info[cell];
         let wanted: BTreeSet<usize> = mesh.cell_faces[start..start + count]
             .iter()
@@ -490,10 +546,11 @@ fn shapes(compiled: &Compiled, mesh: &Mesh, text: &Geometry, centers: &[Point]) 
     for (face, &[nx, ny, stored]) in normals.as_chunks::<3>().0.iter().enumerate() {
         let [a, b] = mesh.face_points[face].map(|point| mesh.points[point]);
         let chord = distance(a, b);
-        let error = (f64::from(nx) - (b[1] - a[1]) / chord)
-            .abs()
-            .max((f64::from(ny) + (b[0] - a[0]) / chord).abs());
-        if !((f64::from(stored) - chord).abs() <= 1.0e-3 + 1.0e-6 * chord && error <= 1.0e-4) {
+        // Each comparison stands alone: `f64::max` would hide a NaN component.
+        let supported = (f64::from(stored) - chord).abs() <= 1.0e-3 + 1.0e-6 * chord
+            && (f64::from(nx) - (b[1] - a[1]) / chord).abs() <= 1.0e-4
+            && (f64::from(ny) + (b[0] - a[0]) / chord).abs() <= 1.0e-4;
+        if !supported {
             return refuse(format!(
                 "compiled face {face} has a normal or length that is not its geometry"
             ));
@@ -514,8 +571,8 @@ fn shapes(compiled: &Compiled, mesh: &Mesh, text: &Geometry, centers: &[Point]) 
     let areas = compiled.f32s(&compiled.path("Cells Surface Area"))?;
     let mut covered = 0.;
     for (cell, &stored) in areas.iter().take(mesh.cells).enumerate() {
-        let (start, count) = mesh.cell_info[cell];
-        let list = &mesh.cell_faces[start..start + count];
+        let list = mesh.sides(cell);
+        let count = list.len();
         let ends = |(face, orientation): (usize, i32)| {
             let [a, b] = mesh.face_points[face];
             if orientation > 0 { (a, b) } else { (b, a) }
@@ -555,13 +612,14 @@ fn shapes(compiled: &Compiled, mesh: &Mesh, text: &Geometry, centers: &[Point]) 
     Ok(())
 }
 
-/// Rows of one element table: enough of them, rising from `bottom`, with finite values.
+/// Rows of one element table: enough of them, rising from nothing at `bottom`, with finite
+/// values.
 fn rising(what: &str, rows: &[&[f32]], bottom: f32, least: usize) -> R<()> {
     let finite = rows.iter().all(|row| row.iter().all(|v| v.is_finite()));
     let ordered = rows
         .windows(2)
         .all(|pair| pair[0][0] < pair[1][0] && pair[0][1] <= pair[1][1]);
-    if rows.len() >= least && finite && ordered && rows[0][0] == bottom && rows[0][1] >= 0. {
+    if rows.len() >= least && finite && ordered && rows[0][..2] == [bottom, 0.] {
         Ok(())
     } else {
         refuse(format!("compiled {what} is missing or inconsistent"))
@@ -570,6 +628,7 @@ fn rising(what: &str, rows: &[&[f32]], bottom: f32, least: usize) -> R<()> {
 
 fn hydraulic_tables(compiled: &Compiled, mesh: &Mesh) -> R<()> {
     let bottoms = compiled.f32s(&compiled.path("Cells Minimum Elevation"))?;
+    let areas = compiled.f32s(&compiled.path("Cells Surface Area"))?;
     let volumes = compiled.f32s(&compiled.path("Cells Volume Elevation Values"))?;
     let info = spans(
         compiled,
@@ -592,9 +651,30 @@ fn hydraulic_tables(compiled: &Compiled, mesh: &Mesh) -> R<()> {
             bottoms[cell],
             2,
         )?;
+        // Water in a cell covers at most the cell.
+        let excess = rows.windows(2).any(|pair| {
+            let [low, high] = [pair[0], pair[1]].map(|row| [row[0], row[1]].map(f64::from));
+            let most = (high[0] - low[0]) * f64::from(areas[cell]);
+            high[1] - low[1] > most * 1.001 + 1.0e-6 * high[1]
+        });
+        if excess {
+            return refuse(format!(
+                "compiled volume table of cell {cell} grows faster than its surface area allows"
+            ));
+        }
     }
 
+    let cell_bottoms = bottoms;
     let bottoms = compiled.f32s(&compiled.path("Faces Minimum Elevation"))?;
+    for (face, sides) in mesh.face_cells.iter().enumerate() {
+        if let Some(cell) =
+            (sides.iter()).find(|c| **c < mesh.cells && cell_bottoms[**c] > bottoms[face])
+        {
+            return refuse(format!(
+                "compiled face {face} is lower than the minimum elevation of its cell {cell}"
+            ));
+        }
+    }
     let values = compiled.f32s(&compiled.path("Faces Area Elevation Values"))?;
     let info = spans(
         compiled,
@@ -607,17 +687,15 @@ fn hydraulic_tables(compiled: &Compiled, mesh: &Mesh) -> R<()> {
             .collect();
         let what = format!("area table of face {face}");
         rising(&what, &rows, bottoms[face], 2)?;
-        if rows.iter().any(|row| row[2] < 0. || row[3] <= 0.) {
+        let shrinks = rows.windows(2).any(|pair| pair[1][2] < pair[0][2]);
+        if shrinks || rows.iter().any(|row| row[2] < 0. || row[3] <= 0.) {
             return refuse(format!("compiled {what} is missing or inconsistent"));
         }
-    }
-    let centroids = compiled.f32s(&compiled.path("Faces Low Elevation Centroid"))?;
-    if centroids.iter().any(|v| !v.is_finite()) {
-        return refuse("compiled table Faces Low Elevation Centroid holds a nonfinite value");
     }
 
     if compiled.release == Release::V702 {
         let values = compiled.f32s(&compiled.path("Faces Profile Values"))?;
+        let elevations = compiled.f32s(&compiled.path("FacePoints Elevation"))?;
         let info = spans(compiled, "Faces Profile Info", "Faces Profile Values")?;
         for (face, &(start, count)) in info.iter().enumerate() {
             let rows = values[2 * start..2 * (start + count)].as_chunks::<2>().0;
@@ -634,10 +712,15 @@ fn hydraulic_tables(compiled: &Compiled, mesh: &Mesh) -> R<()> {
                     "compiled profile of face {face} is missing or inconsistent"
                 ));
             }
-        }
-        let elevations = compiled.f32s(&compiled.path("FacePoints Elevation"))?;
-        if elevations.iter().any(|v| !v.is_finite()) {
-            return refuse("compiled table FacePoints Elevation holds a nonfinite value");
+            for (point, row) in mesh.face_points[face].into_iter().zip([0, count - 1]) {
+                if elevations[point] != rows[row][1] {
+                    return refuse(format!(
+                        "compiled face point {point} has elevation {}, the profile of face {face} \
+                         has {}",
+                        elevations[point], rows[row][1]
+                    ));
+                }
+            }
         }
     }
     Ok(())
@@ -656,27 +739,37 @@ fn region_indexes(table: &Table, column: &str, limit: usize) -> R<BTreeSet<usize
     Ok(found)
 }
 
-fn roughness(compiled: &Compiled, mesh: &Mesh, text: &Geometry) -> R<()> {
+/// Roughness of the real cells.
+///
+/// Inside a calibration region the value must come from the region's own table. Outside, the
+/// value comes from a land cover raster that this route does not read, so it is only required to
+/// be a positive number; without a land cover layer it must be the area default.
+fn roughness(compiled: &Compiled, mesh: &Mesh, text: &Geometry, centers: &[Point]) -> R<()> {
     let values = compiled.f32s(&compiled.path("Cells Center Manning's n"))?;
     if values.iter().any(|n| !(n.is_finite() && *n > 0.)) {
         return refuse("compiled table Cells Center Manning's n holds an invalid value");
     }
     let default = text.area.mannings as f32;
     let covered = compiled.label("/Geometry", "Land Cover Filename").is_ok();
+    let cells = match &text.regions {
+        Some(regions) => members(&regions.polygon, &centers[..mesh.cells]),
+        None => vec![false; mesh.cells],
+    };
+    // Without a land cover layer the default is the only roughness outside a region.
+    if !covered && (cells.iter().zip(&values)).any(|(member, n)| !member && *n != default) {
+        return refuse("compiled cell roughness differs from the default Manning's n");
+    }
     let Some(regions) = &text.regions else {
-        // Without a land cover layer the default is the only roughness.
-        if !covered && values[..mesh.cells].iter().any(|n| *n != default) {
-            return refuse("compiled cell roughness differs from the default Manning's n");
-        }
         return Ok(());
     };
-    calibration(compiled, mesh, regions, &values, default)
+    calibration(compiled, mesh, regions, &cells, &values, default)
 }
 
 fn calibration(
     compiled: &Compiled,
     mesh: &Mesh,
     regions: &Regions,
+    members: &[bool],
     values: &[f32],
     default: f32,
 ) -> R<()> {
@@ -690,7 +783,7 @@ fn calibration(
     let table = get("Calibration Table")?;
     let column = table.field_name(2).to_owned();
     let mut classes = BTreeSet::new();
-    let mut allowed = vec![default];
+    let mut allowed = Vec::new();
     for row in 0..table.len() {
         let class = table.text(row, "Land Cover Name")?;
         let compiled_n = table.number(row, &column)?;
@@ -706,9 +799,13 @@ fn calibration(
             }
         }
         classes.insert(class.to_owned());
-        for n in [compiled_n, table.number(row, "Base Manning's n Value")?] {
-            allowed.push(n as f32);
-        }
+        // A class takes its calibrated value, else its base value, else the area default.
+        let base = table.number(row, "Base Manning's n Value")?;
+        allowed.push(match (compiled_n.is_nan(), base.is_nan()) {
+            (false, _) => compiled_n as f32,
+            (true, false) => base as f32,
+            (true, true) => default,
+        });
     }
     if let Some((class, _)) = regions
         .table
@@ -728,6 +825,15 @@ fn calibration(
         return refuse("the compiled calibration region polygon is inconsistent");
     }
     let cells = region_indexes(&get("Internal Cells")?, "Cell Index", mesh.cells)?;
+    // Membership follows from the authored polygon: a cell by its center, a face by its cells.
+    if let Some(cell) = (0..mesh.cells).find(|cell| members[*cell] != cells.contains(cell)) {
+        return refuse(format!(
+            "compiled cell {cell} is {} the calibration region, its center is {} the authored \
+             polygon",
+            if members[cell] { "not in" } else { "in" },
+            if members[cell] { "inside" } else { "outside" },
+        ));
+    }
     if let Some(cell) = cells.iter().find(|cell| !allowed.contains(&values[**cell])) {
         return refuse(format!(
             "compiled cell {cell} has Manning's n {}, which is not in its calibration table",
@@ -737,8 +843,17 @@ fn calibration(
     let faces = mesh.face_cells.len();
     let inner = region_indexes(&get("Internal Faces")?, "Face Index", faces)?;
     let outer = region_indexes(&get("External Faces")?, "Face Index", faces)?;
-    if cells.is_empty() || !inner.is_disjoint(&outer) {
-        return refuse("the compiled calibration region cells and faces are inconsistent");
+    let wrong = mesh.face_cells.iter().enumerate().find(|(face, sides)| {
+        let held = sides.iter().filter(|cell| cells.contains(cell)).count();
+        inner.contains(face) != (held == 2) || outer.contains(face) != (held == 1)
+    });
+    if let Some((face, _)) = wrong {
+        return refuse(format!(
+            "compiled face {face} is on the wrong side of the calibration region outline"
+        ));
+    }
+    if cells.is_empty() {
+        return refuse("the calibration region holds no cell");
     }
     Ok(())
 }

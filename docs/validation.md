@@ -18,7 +18,7 @@ receipt, see [equivalence.md](equivalence.md).
 rules reproduce the six native bundles below. They do not qualify any other model. All six captures are of
 one 2D diffusion-wave model, on an 8-processor Windows host with automatic core cards, made through RAS Commander.
 Each Rust bundle was built from the captured text and geometry with `--host-processors 8`. The
-[bundle harness](../harness/compare_bundle.py) compared it under the default allowlist.
+[bundle harness](https://github.com/gpt-cmdr/ras-commander-fast-precompute/blob/main/harness/compare_bundle.py) compared it under the default allowlist.
 
 | HEC-RAS | Case | Result | Receipt SHA-256 |
 |---|---|---|---|
@@ -47,6 +47,10 @@ Two further checks have no retained receipt and are `unmeasured`: a geometry bui
 fast-mesh 0.2.0 and fast-preprocess 0.3.0 gave the same sidecars, plan data and event conditions as the
 native capture, apart from the project path; and fast-unsteady 0.7.0 opened and completed a
 one-hour version of each case except the 6.6 normal-depth one, and of that text-only build.
+
+The stricter relations in the [usage page](usage.md#general-2d-route) hold in all six captured geometries
+and in the text-only build. The anonymous model has 8,123 cells and 17,880 faces in five of the captures; the
+internal-line case has its own mesh.
 
 The unit tests in `general_2d/tests.rs` use an invented mesh. They break one relation at a time and check that
 the refusal names it.

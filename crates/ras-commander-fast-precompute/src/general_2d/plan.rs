@@ -473,6 +473,31 @@ fn moment(date: &str, time: &str) -> Option<NaiveDateTime> {
     day.and_hms_opt(clock / 100, clock % 100, 0)
 }
 
+/// A number in a range whose binary32 value is not lost to underflow.
+fn bounded(scope: &str, key: &str, text: &str, low: f64, high: f64) -> R<f32> {
+    if let Some(exact) = number(text).filter(|value| (low..=high).contains(value)) {
+        let single: f32 = text.parse()?;
+        if exact == 0.0 || single.is_normal() {
+            return Ok(single);
+        }
+    }
+    refuse(format!(
+        "{scope} record {key}={text} is not a number from {low} to {high}"
+    ))
+}
+
+/// The area value of a mesh setting, else the global one. The overridden global value must be
+/// valid too: a value this route cannot read is refused wherever it stands.
+fn mesh_setting<T>(found: &Scopes<'_>, key: &str, read: impl Fn(&str, &str) -> R<T>) -> R<T> {
+    let area = found.area.get(key).map(|text| read("2D area plan", text));
+    let global = found.global.get(key).map(|text| read("plan", text));
+    let (area, global) = (area.transpose()?, global.transpose()?);
+    match area.or(global) {
+        Some(value) => Ok(value),
+        None => refuse(format!("missing plan record {key}=")),
+    }
+}
+
 struct Scopes<'a> {
     global: Cards<'a>,
     area: Cards<'a>,
@@ -701,19 +726,17 @@ pub(super) fn parse(doc: &Document) -> R<Plan> {
 
     let count = |key: &str, low, high| whole("plan", key, need(key)?, low, high);
     let d1d2 = |key: &str| tolerance("plan", key, need(key)?, 1.0e6);
-    let bounded = |key: &str, low: f64, high: f64| -> R<f32> {
-        let text = mesh(key)?;
-        match number(text).filter(|value| (low..=high).contains(value)) {
-            Some(_) => Ok(text.parse()?),
-            None => refuse(format!(
-                "plan record {key}={text} is not a number from {low} to {high}"
-            )),
-        }
+    let bounded = |key: &str, low: f64, high: f64| {
+        mesh_setting(&found, key, |scope, text| {
+            bounded(scope, key, text, low, high)
+        })
     };
-    let warmup_hours = match mesh("UNET D2 TotalICTime")? {
-        "" => 0.0,
-        _ => bounded("UNET D2 TotalICTime", 0.0, 10_000.0)?,
-    };
+    let mesh_tolerance =
+        |key: &str| mesh_setting(&found, key, |scope, text| tolerance(scope, key, text, 10.0));
+    let warmup_hours = mesh_setting(&found, "UNET D2 TotalICTime", |scope, text| match text {
+        "" => Ok(0.0),
+        _ => super::plan::bounded(scope, "UNET D2 TotalICTime", text, 0.0, 10_000.0),
+    })?;
     // Every mesh core card must agree, so no reader can pick a different one.
     let global_cores = plan.get("UNET D2 Cores");
     let area_cores = found.area.get("UNET D2 Cores");
@@ -761,20 +784,11 @@ pub(super) fn parse(doc: &Document) -> R<Plan> {
         area: area.to_owned(),
         d2_theta: bounded("UNET D2 Theta", 0.5, 1.0)?,
         d2_theta_warmup: bounded("UNET D2 Theta Warmup", 0.5, 1.0)?,
-        d2_z_tol: tolerance("plan", "UNET D2 Z Tol", mesh("UNET D2 Z Tol")?, 10.0)?,
-        d2_volume_tol: tolerance(
-            "plan",
-            "UNET D2 Volume Tol",
-            mesh("UNET D2 Volume Tol")?,
-            10.0,
-        )?,
-        d2_max_iterations: whole(
-            "plan",
-            "UNET D2 Max Iterations",
-            mesh("UNET D2 Max Iterations")?,
-            1,
-            100,
-        )?,
+        d2_z_tol: mesh_tolerance("UNET D2 Z Tol")?,
+        d2_volume_tol: mesh_tolerance("UNET D2 Volume Tol")?,
+        d2_max_iterations: mesh_setting(&found, "UNET D2 Max Iterations", |scope, text| {
+            whole(scope, "UNET D2 Max Iterations", text, 1, 100)
+        })?,
         d2_warmup_hours: warmup_hours,
         d2_ramp_fraction: bounded("UNET D2 RampUpFraction", 0.0, 1.0)?,
         d1_cores: cores("UNET D1 Cores", need("UNET D1 Cores")?)?,
@@ -805,6 +819,12 @@ impl Plan {
             Release::V66 => 1,
         };
         if let Some(count) = requested {
+            if count == 0 {
+                return super::refuse_as(
+                    "host.processors",
+                    "a requested core count must be positive; leave it out for automatic cards",
+                );
+            }
             if count > limit as u32 {
                 return super::refuse_as(
                     "host.processors",

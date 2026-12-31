@@ -209,6 +209,14 @@ fn general_refusal(change: impl Fn(&Path), extra: &[&str]) -> Value {
     assert_eq!(r["output_written"], false);
     assert_eq!(r["geometry_route"]["route"], "general_2d");
     assert_eq!(r["features"][0]["key"], "general_2d.feature");
+    let host = &r["host_processors"];
+    match extra.iter().position(|arg| *arg == "--host-processors") {
+        Some(at) => {
+            assert_eq!(host["count"].to_string(), extra[at + 1]);
+            assert_eq!(host["source"], "injected");
+        }
+        None => assert!(host["count"].as_u64().unwrap() > 0, "{host}"),
+    }
     assert_eq!(fs::read_dir(work.path()).unwrap().count(), 0);
     assert_eq!(snapshot(&project_dir), before);
     r["features"][0]["detail"].clone()
@@ -248,6 +256,12 @@ fn general_route_refuses_by_record_name_and_writes_nothing() {
             "English Units",
             "SI Units",
             "unknown project record \"SI Units\" on line 4",
+        ),
+        (
+            "Demo.prj",
+            "Plan File=p01",
+            "Plan File=p01\nPlan File=p01",
+            "duplicate project record Plan File=p01 on line 8",
         ),
     ] {
         for extra in [&[][..], &["--cores", "1", "--host-processors", "96"]] {
@@ -308,4 +322,88 @@ fn one_core_refuses_unpinned_and_self_asserted_geometry() {
     assert!(String::from_utf8_lossy(&fake_ledger.stderr).contains("unrecognized ledger SHA-256"));
     assert!(!out.exists());
     assert_eq!(snapshot(model.path()), before);
+}
+
+/// Run a build with `--report` and expect a usage error that leaves both folders as they were.
+fn report_refusal(general: bool, report: impl Fn(&Path, &Path) -> PathBuf, wanted: &str) {
+    let model = tempfile::tempdir().unwrap();
+    let plan = project(model.path());
+    fs::write(model.path().join("Demo.g01.hdf"), b"not HDF").unwrap();
+    let work = tempfile::tempdir().unwrap();
+    fs::write(work.path().join("notes.txt"), b"keep").unwrap();
+    let before = [snapshot(model.path()), snapshot(work.path())];
+    let out = work.path().join("bundle");
+    let file = report(model.path(), work.path());
+    let mut args = vec![
+        "build".as_ref(),
+        plan.as_os_str(),
+        "--out".as_ref(),
+        out.as_os_str(),
+        "--report".as_ref(),
+        file.as_os_str(),
+    ];
+    if general {
+        args.push("--general-2d".as_ref());
+    }
+    let output = run(&args);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(stderr.contains(wanted), "{stderr:?} lacks {wanted:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!([snapshot(model.path()), snapshot(work.path())], before);
+    assert_eq!(fs::read_dir(work.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn a_report_cannot_replace_an_input_or_a_bundle_file() {
+    for general in [true, false] {
+        for name in ["Demo.b01", "build-receipt.json", "new.json"] {
+            report_refusal(
+                general,
+                |_, work| work.join("bundle").join(name),
+                "collides with the output bundle",
+            );
+        }
+        report_refusal(
+            general,
+            |_, work| work.join("bundle"),
+            "collides with the output bundle",
+        );
+        report_refusal(
+            general,
+            |_, work| work.join("absent").join("r.json"),
+            "does not exist",
+        );
+        // An input, a name an input could have, and an unrelated file.
+        for name in ["Demo.u01", "Demo.u01.hdf"] {
+            report_refusal(
+                general,
+                |model, _| model.join(name),
+                "name of a project file",
+            );
+        }
+        report_refusal(
+            general,
+            |_, work| work.join("notes.txt"),
+            "is not an earlier report",
+        );
+    }
+}
+
+#[test]
+fn a_report_replaces_an_earlier_report() {
+    let model = tempfile::tempdir().unwrap();
+    let plan = project(model.path());
+    let file = model.path().join("caps.json");
+    for _ in 0..2 {
+        let output = run(&[
+            "capabilities".as_ref(),
+            plan.as_os_str(),
+            "--report".as_ref(),
+            file.as_os_str(),
+        ]);
+        assert_eq!(output.status.code(), Some(3), "{output:?}");
+        let saved: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        assert_eq!(saved, report(&output));
+    }
 }

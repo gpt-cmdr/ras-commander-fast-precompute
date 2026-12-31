@@ -20,13 +20,14 @@ impl Document {
             Ok(text) => text,
             Err(detail) => return refuse(format!("{role} text: {detail}")),
         };
-        let mut lines: Vec<String> = text
-            .split('\n')
-            .map(|line| line.strip_suffix('\r').unwrap_or(line).to_owned())
+        // A carriage return belongs to the line end only in front of a line feed.
+        let lines: Vec<String> = text
+            .split_inclusive('\n')
+            .map(|line| match line.strip_suffix('\n') {
+                Some(body) => body.strip_suffix('\r').unwrap_or(body).to_owned(),
+                None => line.to_owned(),
+            })
             .collect();
-        if lines.last().is_some_and(String::is_empty) {
-            lines.pop();
-        }
         for (index, line) in lines.iter().enumerate() {
             if let Some(found) = line
                 .chars()

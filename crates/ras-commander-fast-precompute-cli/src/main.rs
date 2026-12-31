@@ -68,11 +68,14 @@ source.
 
 --general-2d accepts any plan inside one feature set instead of a pinned plan: a single 2D
 flow area with the diffusion wave equations, inline flow hydrographs on external or internal
-boundary lines, normal-depth outlets or one stage-hydrograph outlet, fixed or Courant time
-steps, and geometry compiled by HEC-RAS 7.0.2 or 6.6. Every text record and every compiled
+boundary lines, normal-depth outlets or one stage-hydrograph outlet (7.0.2: a constant stage),
+fixed or Courant time steps, and geometry compiled by HEC-RAS 7.0.2 or 6.6. Every text record and every compiled
 geometry table must be known and consistent. Anything else is refused by name with key
 general_2d.feature. With it, --cores N sets every core card in the plan HDF and in the bundle's
 plan copy (6.6: only 1), and --host-processors accepts any positive N on Windows and Linux.
+
+--report FILE saves the JSON report. FILE cannot be a project file, a path in DIR or an existing file
+that is not an earlier report. Without its report, no bundle is published.
 
 --writer selects the HDF writer executable. Default: $FAST_PRECOMPUTE_HDF_WRITER, else
 fast-precompute-hdf-writer next to this executable.
@@ -212,13 +215,155 @@ fn fail(code: u8, msg: impl std::fmt::Display) -> ExitCode {
     ExitCode::from(code)
 }
 
-fn emit(report: &Value, file: Option<&Path>) -> io::Result<()> {
-    let text = serde_json::to_string_pretty(report).expect("report serializes");
-    if let Some(file) = file {
-        fs::write(file, format!("{text}\n"))?;
+/// Decide where the report goes before the build starts. It may not replace anything but an
+/// earlier report, and it may not take the name of a project file or a place in the bundle.
+fn report_path(args: &Args, plan: &PlanRef) -> Result<Option<PathBuf>, String> {
+    let Some(file) = &args.report else {
+        return Ok(None);
+    };
+    let fold = |path: &Path| {
+        let text = path.to_string_lossy().into_owned();
+        PathBuf::from(if cfg!(windows) {
+            text.to_lowercase()
+        } else {
+            text
+        })
+    };
+    let real = |path: &Path| -> Result<PathBuf, String> {
+        let name = path
+            .file_name()
+            .ok_or_else(|| format!("{} is not a file name", path.display()))?;
+        let parent = match path.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => parent,
+            _ => Path::new("."),
+        };
+        match fs::canonicalize(parent) {
+            Ok(parent) if parent.is_dir() => Ok(parent.join(name)),
+            _ => Err(format!("directory {} does not exist", parent.display())),
+        }
+    };
+    let inside = |file: &Path, out: &Path| fold(file).starts_with(fold(out));
+    let collision = |out: &Path| {
+        format!(
+            "--report {} collides with the output bundle {}",
+            file.display(),
+            out.display()
+        )
+    };
+    let lexical = |path: &Path| std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    if let Some(out) = &args.out
+        && inside(&lexical(file), &lexical(out))
+    {
+        return Err(collision(out));
     }
+    let target = real(file).map_err(|error| format!("--report {}: {error}", file.display()))?;
+    if let Some(out) = &args.out
+        && inside(&target, &real(out)?)
+    {
+        return Err(collision(out));
+    }
+    let stem = plan.project.with_extension("");
+    let reserved = |path: &Path| fold(Path::new(path.file_name().unwrap_or_default()));
+    let project_file = plan::is_inside(&target, &plan.project_dir)
+        && reserved(&target)
+            .to_string_lossy()
+            .starts_with(&format!("{}.", reserved(&stem).display()));
+    if project_file {
+        return Err(format!(
+            "--report {} has the name of a project file",
+            file.display()
+        ));
+    }
+    if fs::symlink_metadata(&target).is_ok() {
+        let earlier = target.is_file()
+            && fs::read(&target).is_ok_and(|bytes| {
+                bytes.is_empty()
+                    || serde_json::from_slice::<Value>(&bytes).is_ok_and(|report| {
+                        report["schema"]
+                            .as_str()
+                            .is_some_and(|schema| schema.starts_with("fast-precompute-"))
+                    })
+            });
+        if !earlier {
+            return Err(format!(
+                "--report {} exists and is not an earlier report; it will not be replaced",
+                file.display()
+            ));
+        }
+    }
+    Ok(Some(target))
+}
+
+/// Write the report beside its final name. The caller moves it into place.
+fn stage_report(report: &Value, file: &Path) -> io::Result<tempfile::NamedTempFile> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".fast-precompute-report-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // The process umask applies, as for any new file.
+        builder.permissions(fs::Permissions::from_mode(0o666));
+    }
+    let mut staged = builder.tempfile_in(file.parent().unwrap_or(Path::new(".")))?;
+    writeln!(staged, "{}", text(report))?;
+    staged.as_file().sync_all()?;
+    Ok(staged)
+}
+
+fn text(report: &Value) -> String {
+    serde_json::to_string_pretty(report).expect("report serializes")
+}
+
+fn print(report: &Value) -> io::Result<()> {
     let mut out = io::stdout().lock();
-    writeln!(out, "{text}")
+    writeln!(out, "{}", text(report))?;
+    out.flush()
+}
+
+fn emit(report: &Value, file: Option<&Path>) -> io::Result<()> {
+    if let Some(file) = file {
+        stage_report(report, file)?.persist(file)?;
+    }
+    print(report)
+}
+
+/// Move the bundle into place together with its report. When either report cannot be delivered,
+/// the bundle is withdrawn, so no published bundle is without its report.
+fn publish(
+    bundle: &Path,
+    out: &Path,
+    report: &Value,
+    file: Option<&Path>,
+    print: impl FnOnce(&Value) -> io::Result<()>,
+) -> Result<(), String> {
+    let staged = match file {
+        Some(file) => Some((
+            stage_report(report, file)
+                .map_err(|e| format!("could not write --report {}: {e}", file.display()))?,
+            file,
+        )),
+        None => None,
+    };
+    fs::rename(bundle, out).map_err(|e| format!("could not publish {}: {e}", out.display()))?;
+    let delivered = staged
+        .map_or(Ok(()), |(staged, file)| {
+            staged.persist(file).map(|_| ()).map_err(|e| e.error)
+        })
+        .and_then(|()| {
+            print(report).inspect_err(|_| {
+                if let Some(file) = file {
+                    // It names a bundle that is about to disappear.
+                    let _ = fs::remove_file(file);
+                }
+            })
+        });
+    delivered.map_err(|error| match fs::rename(out, bundle) {
+        Ok(()) => format!("could not deliver the report, nothing was published: {error}"),
+        Err(kept) => format!(
+            "could not deliver the report: {error}; {} could not be withdrawn: {kept}",
+            out.display()
+        ),
+    })
 }
 
 fn writer_path(args: &Args) -> Result<PathBuf, String> {
@@ -315,6 +460,19 @@ enum Outcome {
     Refused(&'static str, String),
     /// Missing or unreadable input, or a usage problem.
     Invalid(String),
+}
+
+/// Sort a compiler error. The general route reports unusable content as a [`Refusal`], so an I/O
+/// error that reaches this point is about a file or the writer, not about the model.
+fn classify(error: Box<dyn std::error::Error>, general_2d: bool) -> Outcome {
+    let message = error.to_string();
+    match error.downcast_ref::<io::Error>().map(io::Error::kind) {
+        Some(kind) if general_2d || kind == io::ErrorKind::NotFound => Outcome::Invalid(message),
+        _ => match error.downcast_ref::<Refusal>() {
+            Some(refusal) => Outcome::Refused(refusal.key, message),
+            None => Outcome::refused(message),
+        },
+    }
 }
 
 type Compilation = Result<(), Box<dyn std::error::Error>>;
@@ -434,16 +592,7 @@ fn build_staged(
         ));
     }
     let outcome = match result {
-        Err(e) => {
-            let message = e.to_string();
-            match e.downcast_ref::<io::Error>().map(io::Error::kind) {
-                Some(io::ErrorKind::NotFound) => Outcome::Invalid(message),
-                _ => match e.downcast_ref::<Refusal>() {
-                    Some(refusal) => Outcome::Refused(refusal.key, message),
-                    None => Outcome::refused(message),
-                },
-            }
-        }
+        Err(e) => classify(e, args.general_2d),
         Ok(()) => match verify_bundle(&bundle, plan) {
             Ok(receipt)
                 if geometry_route["route"] == "primary"
@@ -533,8 +682,23 @@ fn inject_host(args: &Args) -> Result<(), String> {
     }
 }
 
-/// The host processor count this build used, when one was resolved.
-fn host_report() -> Value {
+/// The host processor count this build used, when one was resolved. The general route has its
+/// own target host, which a refusal reports as well.
+fn host_report(args: &Args) -> Value {
+    if args.general_2d {
+        return match host_cores::target_host(args.host_processors) {
+            Ok(host) => json!({
+                "count": host.count,
+                "source": host.source.as_str(),
+                "native_evidence": host.observed,
+            }),
+            // Out of range: report what was asked for.
+            Err(_) => args.host_processors.map_or(
+                Value::Null,
+                |count| json!({"count": count, "source": "injected"}),
+            ),
+        };
+    }
     host_cores::resolved_host_processors().map_or(Value::Null, |host| {
         json!({"count": host.count, "source": host.source.as_str(),
                "reference": host_cores::REFERENCE_PROCESSORS})
@@ -542,26 +706,26 @@ fn host_report() -> Value {
 }
 
 /// [`host_report`], or the target host a general-route receipt records.
-fn receipt_host(receipt: &Value) -> Value {
+fn receipt_host(receipt: &Value, args: &Args) -> Value {
     match receipt.get("cores") {
         Some(cores) => json!({
             "count": cores["target_processors"],
             "source": cores["source"],
             "native_evidence": cores["native_evidence"],
         }),
-        None => host_report(),
+        None => host_report(args),
     }
 }
 
 /// Emit a refusal for a host whose core resolution is not qualified.
-fn refuse_host(schema: &str, plan: &PlanRef, args: &Args, message: &str) -> ExitCode {
+fn refuse_host(schema: &str, plan: &PlanRef, file: Option<&Path>, message: &str) -> ExitCode {
     eprintln!("refused: {}", one_line(message));
     let mut report = base_report(schema, plan);
     report["verdict"] = json!("refused");
     report["output_written"] = json!(false);
     report["features"] = json!([{"key": "host.processors", "support": "refused",
                                  "detail": one_line(message)}]);
-    match emit(&report, args.report.as_deref()) {
+    match emit(&report, file) {
         Ok(()) => ExitCode::from(EXIT_REFUSED),
         Err(e) => fail(1, e),
     }
@@ -579,6 +743,10 @@ fn capabilities(args: &Args) -> ExitCode {
         Ok(p) => p,
         Err(e) => return fail(EXIT_INVALID, e),
     };
+    let file = match report_path(args, &plan) {
+        Ok(file) => file,
+        Err(e) => return fail(1, e),
+    };
     let writer = match writer_path(args) {
         Ok(w) => w,
         Err(e) => return fail(1, e),
@@ -591,7 +759,12 @@ fn capabilities(args: &Args) -> ExitCode {
         Err(e) => return fail(1, e),
     };
     if let Err(e) = inject_host(args) {
-        return refuse_host("fast-precompute-capabilities/v1", &plan, args, &e);
+        return refuse_host(
+            "fast-precompute-capabilities/v1",
+            &plan,
+            file.as_deref(),
+            &e,
+        );
     }
     let (_stage, outcome, geometry_route) = match build_staged(&plan, &writer, scratch.path(), args)
     {
@@ -599,14 +772,14 @@ fn capabilities(args: &Args) -> ExitCode {
         Err(e) => return fail(1, e),
     };
     let mut report = base_report("fast-precompute-capabilities/v1", &plan);
-    report["host_processors"] = host_report();
+    report["host_processors"] = host_report(args);
     report["geometry_route"] = geometry_route;
     report["output_written"] = json!(false);
     let code = match outcome {
         Outcome::Built(_, receipt) => {
             let profile = receipt.get("profile").cloned().unwrap_or(Value::Null);
             report["verdict"] = json!("supported");
-            report["host_processors"] = receipt_host(&receipt);
+            report["host_processors"] = receipt_host(&receipt, args);
             report["profile"] = profile.clone();
             report["geometry_source"] = geometry_source(&receipt);
             if let Some(admission) = receipt
@@ -643,7 +816,7 @@ fn capabilities(args: &Args) -> ExitCode {
             ExitCode::from(EXIT_INVALID)
         }
     };
-    match emit(&report, args.report.as_deref()) {
+    match emit(&report, file.as_deref()) {
         Ok(()) => code,
         Err(e) => fail(1, e),
     }
@@ -679,43 +852,47 @@ fn build(args: &Args) -> ExitCode {
             "--out must be outside the project directory; inputs are never modified",
         );
     }
+    let file = match report_path(args, &plan) {
+        Ok(file) => file,
+        Err(e) => return fail(1, e),
+    };
     let writer = match writer_path(args) {
         Ok(w) => w,
         Err(e) => return fail(1, e),
     };
     if let Err(e) = inject_host(args) {
-        return refuse_host("fast-precompute-build/v1", &plan, args, &e);
+        return refuse_host("fast-precompute-build/v1", &plan, file.as_deref(), &e);
     }
     let (stage, outcome, geometry_route) = match build_staged(&plan, &writer, &parent, args) {
         Ok(r) => r,
         Err(e) => return fail(1, e),
     };
     let mut report = base_report("fast-precompute-build/v1", &plan);
-    report["host_processors"] = host_report();
+    report["host_processors"] = host_report(args);
     report["geometry_route"] = geometry_route;
     let code = match outcome {
-        Outcome::Built(bundle, receipt) => match fs::rename(&bundle, &out) {
-            Ok(()) => {
-                report["verdict"] = json!("written");
-                report["host_processors"] = receipt_host(&receipt);
-                report["output_written"] = json!(true);
-                report["output"] = json!(out.display().to_string());
-                report["profile"] = receipt.get("profile").cloned().unwrap_or(Value::Null);
-                report["geometry_source"] = geometry_source(&receipt);
-                if let Some(admission) = receipt
-                    .get("one_core_feature_admission")
-                    .or_else(|| receipt.get("primary_geometry_admission"))
-                {
-                    report["geometry_route"]["admission"] = admission.clone();
-                }
-                report["files"] = match file_entries(&out) {
-                    Ok(f) => json!(f),
-                    Err(e) => return fail(1, e),
-                };
-                ExitCode::SUCCESS
+        Outcome::Built(bundle, receipt) => {
+            report["verdict"] = json!("written");
+            report["host_processors"] = receipt_host(&receipt, args);
+            report["output_written"] = json!(true);
+            report["output"] = json!(out.display().to_string());
+            report["profile"] = receipt.get("profile").cloned().unwrap_or(Value::Null);
+            report["geometry_source"] = geometry_source(&receipt);
+            if let Some(admission) = receipt
+                .get("one_core_feature_admission")
+                .or_else(|| receipt.get("primary_geometry_admission"))
+            {
+                report["geometry_route"]["admission"] = admission.clone();
             }
-            Err(e) => return fail(1, format!("could not publish {}: {e}", out.display())),
-        },
+            report["files"] = match file_entries(&bundle) {
+                Ok(f) => json!(f),
+                Err(e) => return fail(1, e),
+            };
+            return match publish(&bundle, &out, &report, file.as_deref(), print) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => fail(1, e),
+            };
+        }
         Outcome::Refused(key, message) => {
             eprintln!("refused: {}", one_line(&message));
             report["verdict"] = json!("refused");
@@ -731,7 +908,7 @@ fn build(args: &Args) -> ExitCode {
         }
     };
     drop(stage);
-    match emit(&report, args.report.as_deref()) {
+    match emit(&report, file.as_deref()) {
         Ok(()) => code,
         Err(e) => fail(1, e),
     }
@@ -845,6 +1022,84 @@ mod tests {
         let a = Args::parse(&["x.p01".into(), "--host-processors".into(), "4".into()]).unwrap();
         assert_eq!(a.host_processors, Some(4));
         assert!(Args::parse(&["x.p01".into(), "--host-processors".into(), "0".into()]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod publication_tests {
+    use super::*;
+
+    struct Work {
+        dir: tempfile::TempDir,
+        bundle: PathBuf,
+        out: PathBuf,
+    }
+
+    fn work() -> Work {
+        let dir = tempfile::tempdir().unwrap();
+        let bundle = dir.path().join("bundle");
+        fs::create_dir(&bundle).unwrap();
+        fs::write(bundle.join("Demo.b01"), "deck").unwrap();
+        let out = dir.path().join("out");
+        Work { dir, bundle, out }
+    }
+
+    fn entries(dir: &Path) -> usize {
+        fs::read_dir(dir).unwrap().count()
+    }
+
+    #[test]
+    fn a_bundle_and_its_report_are_published_together() {
+        let w = work();
+        let file = w.dir.path().join("r.json");
+        let report = json!({"schema": "fast-precompute-build/v1"});
+        publish(&w.bundle, &w.out, &report, Some(&file), |_| Ok(())).unwrap();
+        assert_eq!(fs::read(w.out.join("Demo.b01")).unwrap(), b"deck");
+        let saved: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        assert_eq!(saved, report);
+        assert_eq!(entries(w.dir.path()), 2);
+    }
+
+    #[test]
+    fn no_bundle_stays_published_when_its_report_cannot_be_delivered() {
+        // The report folder is gone.
+        let w = work();
+        let absent = w.dir.path().join("absent").join("r.json");
+        assert!(publish(&w.bundle, &w.out, &json!({}), Some(&absent), |_| Ok(())).is_err());
+        assert!(!w.out.exists() && entries(w.dir.path()) == 1);
+
+        // The report name was taken by a directory after the check.
+        let w = work();
+        let taken = w.dir.path().join("taken");
+        fs::create_dir(&taken).unwrap();
+        fs::write(taken.join("x"), "").unwrap();
+        assert!(publish(&w.bundle, &w.out, &json!({}), Some(&taken), |_| Ok(())).is_err());
+        assert!(!w.out.exists() && entries(w.dir.path()) == 2);
+
+        // Standard output is closed.
+        let w = work();
+        let file = w.dir.path().join("r.json");
+        let closed = |_: &Value| Err(io::Error::from(io::ErrorKind::BrokenPipe));
+        assert!(publish(&w.bundle, &w.out, &json!({}), Some(&file), closed).is_err());
+        assert!(!w.out.exists() && entries(w.dir.path()) == 1);
+    }
+
+    #[test]
+    fn general_route_io_failures_are_invalid_input_not_refusals() {
+        use io::ErrorKind::{NotFound, PermissionDenied, WouldBlock};
+        for kind in [NotFound, PermissionDenied, WouldBlock] {
+            let outcome = classify(io::Error::from(kind).into(), true);
+            assert!(matches!(outcome, Outcome::Invalid(_)), "{kind:?}");
+        }
+        let refusal = Refusal {
+            key: "general_2d.feature",
+            detail: "unknown plan record".into(),
+        };
+        let outcome = classify(Box::new(refusal), true);
+        assert!(matches!(outcome, Outcome::Refused("general_2d.feature", _)));
+        // The pinned routes keep their sorting.
+        let outcome = classify(io::Error::from(PermissionDenied).into(), false);
+        assert!(matches!(outcome, Outcome::Refused(..)));
     }
 }
 

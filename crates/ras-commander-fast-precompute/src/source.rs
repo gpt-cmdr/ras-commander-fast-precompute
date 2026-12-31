@@ -156,6 +156,15 @@ fn mapper_projection(
 }
 
 pub fn resolve(project: &Path, requested: &str) -> Result<ProjectSources> {
+    resolve_records(project, requested, &|_, text| Ok(text))
+}
+
+/// [`resolve`] on the part of each text file that `records_of` keeps, given the file's role.
+pub(crate) fn resolve_records(
+    project: &Path,
+    requested: &str,
+    records_of: &dyn Fn(&'static str, String) -> Result<String>,
+) -> Result<ProjectSources> {
     let plan_id = if requested.len() == 2 {
         format!("p{requested}")
     } else {
@@ -174,7 +183,7 @@ pub fn resolve(project: &Path, requested: &str) -> Result<ProjectSources> {
         .strip_suffix(".prj")
         .ok_or_else(|| invalid("expected a .prj file"))?;
     let project = require_file(exact_child(root, file_name)?, file_name)?;
-    let prj = read_ras_text(&project)?;
+    let prj = records_of("project", read_ras_text(&project)?)?;
     let is_english = prj.lines().any(|line| line.trim() == "English Units");
     let is_si = prj.lines().any(|line| line.trim() == "SI Units");
     if is_english == is_si {
@@ -186,7 +195,7 @@ pub fn resolve(project: &Path, requested: &str) -> Result<ProjectSources> {
     let optional = |extension: &str| exact_child(root, &format!("{base}.{extension}"));
     let required = |extension: &str| require_file(optional(extension)?, extension);
     let plan = required(&plan_id)?;
-    let plan_text = read_ras_text(&plan)?;
+    let plan_text = records_of("plan", read_ras_text(&plan)?)?;
     let geometry_id =
         single(&plan_text, "Geom File")?.ok_or_else(|| invalid("missing Geom File"))?;
     let unsteady_id =
@@ -226,7 +235,7 @@ pub fn resolve(project: &Path, requested: &str) -> Result<ProjectSources> {
         (optional("projection.prj")?, None)
     };
 
-    let flow = read_ras_text(&unsteady)?;
+    let flow = records_of("flow", read_ras_text(&unsteady)?)?;
     let precipitation_mode = single(&flow, "Precipitation Mode")?;
     let is_gridded = precipitation_mode == Some("Enable")
         && records(&flow, "Met BC").any(|v| v == "Precipitation|Mode=Gridded");

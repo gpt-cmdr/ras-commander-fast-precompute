@@ -87,6 +87,12 @@ is six native bundles of one model, so these limits apply:
 - **Outlets.** A model with several stage outlets, or with a stage and a normal-depth outlet together, is
   refused. So is a second `Friction Slope` field other than `0`. Several normal-depth outlets are
   accepted, but the captures have one.
+- **Varying stage in 7.0.2** is refused. The 7.0.2 capture has a constant stage. HEC-RAS 6.6 has been observed
+  with a varying one, which does not show what 7.0.2 writes.
+- **Roughness outside a calibration region** is not verified against the land cover layer, only required to be
+  finite and positive. The same holds for the roughness in the face tables. A stale value there is not detected.
+- **Boundary lines drawn far from the perimeter** are refused, even where HEC-RAS would bind them. The captures
+  have external lines within about 1 ft of the perimeter.
 - **`Use Initial Stage=0` in 7.0.2** is refused, because no 7.0.2 run has shown what it becomes. In 6.6 it is
   accepted on a recorded observation, without a retained capture.
 - **Boundary lines that cover one face** are refused. The captures show how partial first and last faces

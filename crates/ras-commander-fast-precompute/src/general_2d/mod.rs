@@ -22,7 +22,7 @@ mod tests;
 
 use crate::{Encoder, R, host_cores, legacy66, run_writer, source, stage_publication};
 use serde_json::{Value, json};
-use std::{fmt, fs, io, path::Path};
+use std::{collections::BTreeSet, fmt, fs, io, path::Path};
 use text::{Cards, Document, decimal, records};
 
 /// `Program Version=` values whose record layout is known.
@@ -97,9 +97,28 @@ pub struct Options {
 struct Project {
     title: String,
     losses: (String, String),
+    /// File references outside the description: key and value.
+    files: BTreeSet<(String, String)>,
 }
 
-/// Project records. File references may repeat; each other record may appear once.
+impl Project {
+    /// The selected plan and the files it names must be members of the project.
+    fn declares(&self, selected: &str, plan: &plan::Plan) -> R<()> {
+        for (key, file) in [
+            ("Plan File", selected),
+            ("Geom File", &plan.geometry),
+            ("Unsteady File", &plan.flow),
+        ] {
+            if !self.files.contains(&(key.to_owned(), file.to_owned())) {
+                return refuse(format!("the project has no record {key}={file}"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Project records. A file reference may repeat with another file; each other record may appear
+/// once.
 fn project(doc: &Document) -> R<Project> {
     const REFERENCES: &[&str] = &[
         "Geom File",
@@ -110,8 +129,6 @@ fn project(doc: &Document) -> R<Project> {
         "Sediment File",
         "Water Quality File",
         "Hydraulic Design File",
-        // HEC-RAS writes the input and the output DSS name under one key.
-        "DSS File",
     ];
     const SINGLE: &[&str] = &[
         "Proj Title",
@@ -136,10 +153,21 @@ fn project(doc: &Document) -> R<Project> {
         "GIS Export Profiles",
     ];
     let mut cards = Cards::default();
+    let mut files = BTreeSet::new();
     let mut english = false;
     for row in records(doc, "BEGIN DESCRIPTION:", "END DESCRIPTION:")? {
         match row.card() {
-            Some((key, _)) if REFERENCES.contains(&key) => {}
+            // HEC-RAS writes the input and the output DSS name under one key.
+            Some(("DSS File", _)) => {}
+            Some((key, value)) if REFERENCES.contains(&key) => {
+                let value = value.trim();
+                if !files.insert((key.to_owned(), value.to_owned())) {
+                    return refuse(format!(
+                        "duplicate project record {key}={value} on line {}",
+                        row.line + 1
+                    ));
+                }
+            }
             Some((key, value)) if SINGLE.contains(&key) => {
                 cards.insert("project", key, value, row.line)?;
             }
@@ -174,7 +202,16 @@ fn project(doc: &Document) -> R<Project> {
     Ok(Project {
         title: plan::title("project title", cards.need("project", "Proj Title")?, 80)?,
         losses: (expansion.to_owned(), contraction.to_owned()),
+        files,
     })
+}
+
+/// The DSS file the boundary sidecar names. Only the last `.prj` is the extension.
+fn dss_name(release: Release, stem: &str, runtime: &str) -> String {
+    match release {
+        Release::V702 => format!("{stem}.dss"),
+        Release::V66 => format!("{}.dss", runtime.strip_suffix(".prj").unwrap_or(runtime)),
+    }
 }
 
 /// The project path the plan HDF records.
@@ -275,6 +312,11 @@ pub fn build_general_2d(
         if error.is::<Refusal>() {
             return error;
         }
+        // Another process holds the publication lock. That says nothing about the inputs.
+        let error = match error.downcast::<fs::TryLockError>() {
+            Ok(busy) => return Box::new(io::Error::from(*busy)),
+            Err(error) => error,
+        };
         // Shared readers report malformed content with their own error types.
         match error.downcast_ref::<io::Error>().map(io::Error::kind) {
             Some(kind) if kind != io::ErrorKind::InvalidData => error,
@@ -286,6 +328,15 @@ pub fn build_general_2d(
     })
 }
 
+/// File references come from the records, never from the prose of a description.
+fn resolve(project: &Path, selected: &str) -> R<source::ProjectSources> {
+    source::resolve_records(project, selected, &|role, text| {
+        let doc = Document::decode(role, text.into_bytes())?;
+        let rows = records(&doc, "BEGIN DESCRIPTION:", "END DESCRIPTION:")?;
+        Ok(rows.iter().flat_map(|row| [row.text, "\n"]).collect())
+    })
+}
+
 fn compile(
     project_path: &Path,
     selected: &str,
@@ -293,7 +344,7 @@ fn compile(
     destination: &Path,
     options: &Options,
 ) -> R<()> {
-    let sources = source::resolve(project_path, selected)?;
+    let sources = resolve(project_path, selected)?;
     let inputs = sources.manifest()?;
     if sources.sediment_active || sources.sediment.is_some() {
         return refuse("sediment transport (Sediment File=) is not supported");
@@ -305,12 +356,15 @@ fn compile(
         .map(|path| file_name(path))
         .into_iter()
         .collect::<R<Vec<_>>>()?;
-    let stem = file_name(&sources.project)?;
-    let stem = plan::title("project file name", stem.trim_end_matches(".prj"), 128)?;
+    let Some(stem) = sources.project.file_stem().and_then(|name| name.to_str()) else {
+        return refuse("the project has no Unicode file name");
+    };
+    let stem = plan::title("project file name", stem, 128)?;
 
     // Everything authored is read once, here.
     let project = project(&read("project", &sources.project)?)?;
     let plan = plan::parse(&read("plan", &sources.plan)?)?;
+    project.declares(&format!("p{}", sources.plan_number), &plan)?;
     let geometry = geometry_text::parse(&read("geometry", &sources.geometry)?)?;
     if !names[1].ends_with(&format!(".{}", plan.geometry))
         || !names[2].ends_with(&format!(".{}", plan.flow))
@@ -345,10 +399,7 @@ fn compile(
     };
     let cores = plan.cores(release, options.cores, host.count)?;
     let runtime = runtime_project(release, &sources.project)?;
-    let dss = match release {
-        Release::V702 => format!("{stem}.dss"),
-        Release::V66 => format!("{}.dss", runtime.trim_end_matches(".prj")),
-    };
+    let dss = dss_name(release, &stem, &runtime);
     let staged = plan::staged(&plan, &fs::read(&sources.plan)?, cores.rewrite)?;
     let boundary = decks::boundary(release, &plan, &project.title, &dss, flow.hydrographs());
     let execution = decks::execution(

@@ -29,6 +29,46 @@ fn station_error(line: f64) -> f64 {
     STATION + 1.0e-5 * line
 }
 
+/// How far an external line may lie from the authored perimeter.
+///
+/// The limit comes from the authored cell spacing alone. A limit taken from the line's own
+/// distance would accept any displacement.
+fn beside(text: &Geometry) -> f64 {
+    let spacing = text.area.generation[2..].iter().flatten();
+    1. + 0.1 * spacing.fold(f64::INFINITY, |low, v| low.min(*v))
+}
+
+/// The vertices of a line and `steps` even stations along it.
+fn samples(line: &[Point], steps: usize) -> Vec<Point> {
+    let step = length(line) / steps as f64;
+    let mut points = line.to_vec();
+    points.extend((0..=steps).map(|n| at_station(line, step * n as f64)));
+    points
+}
+
+/// An external line runs along the perimeter, on it or outside it.
+fn along_perimeter(name: &str, line: &[Point], text: &Geometry) -> R<()> {
+    let limit = beside(text);
+    let mut ring = text.area.perimeter.clone();
+    ring.push(ring[0]);
+    for point in samples(line, 64) {
+        let away = project(&ring, point).2;
+        if away > STATION && inside(&ring, point) {
+            return refuse(format!(
+                "external boundary line {name} runs inside the 2D flow area, {away:.3} from its \
+                 perimeter"
+            ));
+        }
+        if away.is_nan() || away > limit {
+            return refuse(format!(
+                "external boundary line {name} runs {away:.3} from the perimeter, more than \
+                 {limit:.3}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Compiled feature polylines, each of one part.
 fn polylines(compiled: &Compiled, root: &str) -> R<Vec<Vec<Point>>> {
     let points = compiled.points(&format!("{root}/Polyline Points"))?;
@@ -167,7 +207,7 @@ fn polyline(mesh: &Mesh, row: &Row) -> Vec<Point> {
     line
 }
 
-fn external(name: &str, line: &[Point], rows: &[Row], mesh: &Mesh) -> R<Faces> {
+fn external(name: &str, line: &[Point], rows: &[Row], mesh: &Mesh, limit: f64) -> R<Faces> {
     let total = length(line);
     let error = station_error(total);
     if rows.len() < 2 {
@@ -199,7 +239,6 @@ fn external(name: &str, line: &[Point], rows: &[Row], mesh: &Mesh) -> R<Faces> {
     // The line's ends select the first and last face.
     let (first, last) = (0, rows.len() - 1);
     let ends = [(first, line[0]), (last, line[line.len() - 1])];
-    let mut offset: f64 = 0.;
     for (at, end) in ends {
         let mine = project(&chain[at], end).2;
         let nearest = mesh
@@ -214,7 +253,6 @@ fn external(name: &str, line: &[Point], rows: &[Row], mesh: &Mesh) -> R<Faces> {
                 rows[at].face
             ));
         }
-        offset = offset.max(mine);
     }
     let (before, first_length, _) = project(&chain[first], line[0]);
     let (within, last_length, _) = project(&chain[last], line[line.len() - 1]);
@@ -231,15 +269,13 @@ fn external(name: &str, line: &[Point], rows: &[Row], mesh: &Mesh) -> R<Faces> {
             "external boundary line {name} is {total} long but its faces cover {covered}"
         ));
     }
-    let beside = offset + 0.02 * total + 1.;
     let mut path: Vec<Point> = chain.iter().flat_map(|face| face[1..].to_vec()).collect();
     path.insert(0, chain[0][0]);
-    let step = total / (4 * rows.len()) as f64;
-    let sampled = (0..=4 * rows.len()).map(|n| at_station(line, step * n as f64));
-    let far = sampled.map(|p| project(&path, p).2).any(|d| d > beside)
-        || chain[1..]
-            .iter()
-            .any(|face| project(line, face[0]).2 > beside);
+    let far = |away: f64| away.is_nan() || away > limit;
+    let far = samples(line, 4 * rows.len())
+        .into_iter()
+        .any(|point| far(project(&path, point).2))
+        || chain[1..].iter().any(|face| far(project(line, face[0]).2));
     if far {
         return refuse(format!(
             "external boundary line {name}: its faces do not follow the authored line"
@@ -264,6 +300,8 @@ fn external(name: &str, line: &[Point], rows: &[Row], mesh: &Mesh) -> R<Faces> {
 }
 
 /// Cells crossed by an internal line, with their stations, and its nearest face chain.
+///
+/// The cells cover the whole line and are real cells, so the line is inside the area.
 fn internal(
     name: &str,
     line: &[Point],
@@ -272,23 +310,44 @@ fn internal(
     mesh: &Mesh,
 ) -> R<()> {
     let total = length(line);
-    let error = station_error(total);
+    let error = STATION + 1.0e-6 * total;
     let mut next = 0.;
-    for &(cell, [start, end]) in cells {
-        if cell >= mesh.cells || (start - next).abs() > error || end <= start {
+    let mut crossed = BTreeSet::new();
+    for (at, &(cell, [start, end])) in cells.iter().enumerate() {
+        if cell >= mesh.cells
+            || !(start.is_finite() && end.is_finite())
+            || (start - next).abs() > error
+            || end <= start
+        {
             return refuse(format!(
                 "internal boundary line {name}: cell {cell} does not continue the line"
             ));
         }
-        let mut ring = mesh.outline(cell);
-        let crossed = [0.01, 0.5, 0.99].iter().all(|t| {
-            let point = at_station(line, start + (end - start) * t);
-            inside(&ring, point) || {
-                ring.push(ring[0]);
-                let close = project(&ring, point).2 <= error;
-                ring.pop();
-                close
+        if !crossed.insert(cell) {
+            return refuse(format!(
+                "internal boundary line {name} lists cell {cell} more than once"
+            ));
+        }
+        // The line passes from one cell to the next through a face they share.
+        if at > 0 {
+            let (before, point) = (cells[at - 1].0, at_station(line, start));
+            let shared = mesh.sides(cell).iter().any(|(face, _)| {
+                mesh.face_cells[*face].contains(&before)
+                    && project(&mesh.face(*face), point).2 <= error
+            });
+            if !shared {
+                return refuse(format!(
+                    "internal boundary line {name} does not pass from cell {before} to cell \
+                     {cell} at station {start}"
+                ));
             }
+        }
+        let ring = mesh.outline(cell);
+        let mut closed = ring.clone();
+        closed.push(ring[0]);
+        let crossed = [0.01, 0.25, 0.5, 0.75, 0.99].iter().all(|t| {
+            let point = at_station(line, start + (end - start) * t);
+            inside(&ring, point) || project(&closed, point).2 <= error
         });
         if !crossed {
             return refuse(format!(
@@ -303,8 +362,14 @@ fn internal(
             "internal boundary line {name} is {total} long but its cells cover {next}"
         ));
     }
-    let crossed: BTreeSet<usize> = cells.iter().map(|(cell, _)| *cell).collect();
+    let mut used = BTreeSet::new();
     for (at, row) in rows.iter().enumerate() {
+        if !used.insert(row.face) {
+            return refuse(format!(
+                "internal boundary line {name} lists face {} more than once",
+                row.face
+            ));
+        }
         let sides = mesh.face_cells[row.face];
         let supported = sides.iter().all(|cell| *cell < mesh.cells)
             && sides.iter().any(|cell| crossed.contains(cell))
@@ -320,6 +385,20 @@ fn internal(
     let (Some(first), Some(last)) = (rows.first(), rows.last()) else {
         return refuse(format!("internal boundary line {name} has no faces"));
     };
+    // The chain follows the line: no face point is met twice and none lies behind the last one.
+    let mut met = BTreeSet::from([first.points[0]]);
+    let mut station = project(line, mesh.points[first.points[0]]).0;
+    for row in rows {
+        let point = row.points[1];
+        let ahead = project(line, mesh.points[point]).0;
+        if !met.insert(point) || ahead.is_nan() || ahead < station - error {
+            return refuse(format!(
+                "internal boundary line {name}: its face chain turns back at face {}",
+                row.face
+            ));
+        }
+        station = ahead;
+    }
     for (point, end) in [
         (first.points[0], line[0]),
         (last.points[1], line[line.len() - 1]),
@@ -439,7 +518,14 @@ pub(super) fn verify(
                         "external boundary line {name} has internal cells or faces"
                     ));
                 }
-                Some(external(name, line, &external_rows[outer], mesh)?)
+                along_perimeter(name, line, text)?;
+                Some(external(
+                    name,
+                    line,
+                    &external_rows[outer],
+                    mesh,
+                    beside(text),
+                )?)
             }
             "Internal" => {
                 if !outer.is_empty() {

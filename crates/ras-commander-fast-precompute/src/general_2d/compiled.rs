@@ -15,6 +15,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Fixed-width string datatypes. Native cross-section tables pad their `Units` with spaces.
+const NUL_ENDED: &str = "0300130000";
+const SPACE_PADDED: &str = "0300130200";
 const F64: &str = "030011203f000800000000004000340b0034ff030000";
 pub(super) const REGIONS: &str = "/Geometry/Land Cover (Manning's n)";
 pub(super) const LINES: &str = "/Geometry/Boundary Condition Lines";
@@ -192,6 +195,25 @@ const DATASET_ATTRIBUTES: &[&str] = &[
     "Variables",
 ];
 
+/// Units of the tables that carry them, for US Customary geometry. Paths without a leading slash
+/// are below the area group. No other table has a `Units` attribute.
+const UNITS: &[(&str, &[&str])] = &[
+    ("Cells Volume Elevation Values", &["ft", "ft^3"]),
+    (
+        "Faces Area Elevation Values",
+        &["ft", "ft^2", "ft", "s/m^(1/3)"],
+    ),
+    ("Faces Profile Values", &["ft", "ft"]),
+    (
+        "/Geometry/Cross Sections/Flow Distribution/Flow Normalized Shear Factor",
+        &["lbf*s^2/ft^8"],
+    ),
+    (
+        "/Geometry/Cross Sections/Flow Distribution/Flow Normalized Velocity Factor",
+        &["1/ft^2"],
+    ),
+];
+
 /// Dataset headers pad the datatype message to eight bytes. Attributes do not.
 fn is(dtype: &str, wanted: &str) -> bool {
     dtype
@@ -205,6 +227,8 @@ struct Object {
     size: usize,
     shape: Vec<usize>,
     data: PathBuf,
+    /// The `Units` attribute of a dataset.
+    units: Option<Vec<String>>,
 }
 
 impl Object {
@@ -215,12 +239,18 @@ impl Object {
             shape: serde_json::from_value::<Option<Vec<usize>>>(value["shape"].clone())?
                 .unwrap_or_default(),
             data: dir.join(value["data"].as_str().unwrap_or_default()),
+            units: None,
         })
     }
 
     fn text(&self) -> R<Vec<String>> {
+        self.strings(&[NUL_ENDED])
+    }
+
+    /// Fixed-width strings with one of these datatype prefixes.
+    fn strings(&self, kinds: &[&str]) -> R<Vec<String>> {
         let raw = fs::read(&self.data)?;
-        if !self.dtype.starts_with("0300130000") || self.size == 0 {
+        if !kinds.iter().any(|kind| self.dtype.starts_with(kind)) || self.size == 0 {
             return refuse("the compiled geometry holds a non-string label attribute");
         }
         raw.chunks_exact(self.size)
@@ -337,15 +367,20 @@ impl Compiled {
         let mut datasets = BTreeMap::new();
         for item in schema["datasets"].as_array().into_iter().flatten() {
             let name = item["name"].as_str().unwrap_or_default().to_owned();
+            let mut object = Object::read(item, dir)?;
             for attr in item["attrs"].as_array().into_iter().flatten() {
-                let attr = attr["name"].as_str().unwrap_or_default();
-                if !DATASET_ATTRIBUTES.contains(&attr) {
+                let label = attr["name"].as_str().unwrap_or_default();
+                if !DATASET_ATTRIBUTES.contains(&label) {
                     return refuse(format!(
-                        "the compiled geometry has the unknown attribute {name} @{attr}"
+                        "the compiled geometry has the unknown attribute {name} @{label}"
                     ));
                 }
+                if label == "Units" {
+                    object.units =
+                        Some(Object::read(attr, dir)?.strings(&[NUL_ENDED, SPACE_PADDED])?);
+                }
             }
-            datasets.insert(name, Object::read(item, dir)?);
+            datasets.insert(name, object);
         }
         let mut compiled = Self {
             file,
@@ -589,7 +624,25 @@ impl Compiled {
             }
         }
         let infiltration = format!("{root}/Infiltration");
-        if self.groups.contains_key(&infiltration) {
+        let held = self.groups.contains_key(&infiltration);
+        // Both groups name the layer. The override hash is present without one.
+        let named = ["/Geometry", root.as_str()].iter().any(|group| {
+            self.groups.get(*group).is_some_and(|attrs| {
+                attrs
+                    .keys()
+                    .any(|attr| attr.starts_with("Infiltration ") && !attr.ends_with(" Hash"))
+            })
+        });
+        if held != named {
+            return refuse(if named {
+                format!(
+                    "the compiled geometry names an infiltration layer but has no {infiltration}"
+                )
+            } else {
+                format!("the compiled geometry has {infiltration} but names no infiltration layer")
+            });
+        }
+        if held {
             for (name, kind, shape) in INFILTRATION {
                 require(format!("{infiltration}/{name}"), kind, shape)?;
             }
@@ -611,24 +664,71 @@ impl Compiled {
             }
         }
         for name in self.datasets.keys() {
-            let synthetic = name.starts_with("/Geometry/Cross Sections/")
-                || name.starts_with("/Geometry/GeomPreprocess/");
-            if !expected.contains(name) && !synthetic {
+            if !expected.contains(name) && !synthetic(name) {
                 return refuse(format!(
                     "the compiled geometry has the unknown dataset {name}"
                 ));
             }
         }
+        self.units(&root)?;
+        self.finite(&root, text.area.points.len())?;
         self.group_inventory(text, &root)
+    }
+
+    /// The numbers were computed in the units the project declares.
+    fn units(&self, root: &str) -> R<()> {
+        for (name, object) in &self.datasets {
+            let area_table = name.strip_prefix(root).and_then(|n| n.strip_prefix('/'));
+            let wanted = UNITS
+                .iter()
+                .find(|(table, _)| *table == name || Some(*table) == area_table)
+                .map(|(_, units)| *units);
+            let same = match (&object.units, wanted) {
+                (Some(found), Some(wanted)) => found == wanted,
+                (found, wanted) => found.is_none() && wanted.is_none(),
+            };
+            if !same {
+                return refuse(format!(
+                    "compiled dataset {name} has Units {:?}, expected {:?} in US Customary units",
+                    object.units.as_deref().unwrap_or_default(),
+                    wanted.unwrap_or_default()
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// No plain table holds a NaN or an infinity, except the minimum elevation of ghost cells.
+    /// Comparisons with NaN are false, so later checks must not meet one.
+    fn finite(&self, root: &str, cells: usize) -> R<()> {
+        let bottoms = format!("{root}/Cells Minimum Elevation");
+        for (name, object) in &self.datasets {
+            // The synthetic reach is compared by content.
+            if synthetic(name) {
+                continue;
+            }
+            let bad = match self.signature(name)?.as_str() {
+                "f4" => self.f32s(name)?.iter().position(|v| !v.is_finite()),
+                "f8" => (self.points(name)?.iter().flatten()).position(|v| !v.is_finite()),
+                _ => None,
+            };
+            let columns = object.shape.iter().skip(1).product::<usize>().max(1);
+            if let Some(row) = bad.map(|at| at / columns)
+                && (*name != bottoms || row < cells)
+            {
+                return refuse(format!(
+                    "compiled table {name} holds a nonfinite value in row {row}"
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// The 1D tables HEC-RAS adds to every 2D-only model, by content.
     pub(super) fn synthetic_reach(&self) -> R<()> {
         let mut hash = Sha256::new();
         for (name, object) in &self.datasets {
-            let synthetic = name.starts_with("/Geometry/Cross Sections/")
-                || name.starts_with("/Geometry/GeomPreprocess/");
-            if !synthetic || name == NODES {
+            if !synthetic(name) || name == NODES {
                 continue;
             }
             hash.update(name.as_bytes());
@@ -831,6 +931,11 @@ impl Compiled {
         }
         Ok(())
     }
+}
+
+/// Tables of the one-reach network HEC-RAS adds to every 2D-only model.
+fn synthetic(name: &str) -> bool {
+    name.starts_with("/Geometry/Cross Sections/") || name.starts_with("/Geometry/GeomPreprocess/")
 }
 
 fn release(compiled: &Compiled) -> R<Release> {
