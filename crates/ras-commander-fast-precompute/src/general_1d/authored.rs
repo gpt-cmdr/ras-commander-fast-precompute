@@ -7,13 +7,10 @@
 use super::{
     BRIDGE, CROSS_SECTION, CULVERT, GEOMETRY, INLINE, LATERAL, STORAGE,
     compiled::{Compiled, Kind, Node, StorageArea, Structures},
-    refuse_as,
+    number, refuse_as,
     table::Table,
 };
-use crate::{
-    R,
-    general_2d::text::{Document, number},
-};
+use crate::{R, general_2d::text::Document};
 use std::collections::BTreeMap;
 
 /// One face of a deck: station, crest and low chord rows as authored. NaN is a blank.
@@ -39,6 +36,7 @@ enum Setting {
     Lengths,
     Banks,
     Losses,
+    UnsteadyLosses,
     Roughness,
     Levees,
     Ineffective,
@@ -55,6 +53,7 @@ impl Setting {
             Self::Lengths => "reach lengths",
             Self::Banks => "bank stations",
             Self::Losses => "contraction and expansion coefficients",
+            Self::UnsteadyLosses => "unsteady contraction and expansion coefficients",
             Self::Roughness => "roughness",
             Self::Levees => "levees",
             Self::Ineffective => "ineffective areas",
@@ -523,7 +522,7 @@ fn wide_rows(
             let text = row.get(column * 8..end).unwrap_or_default().trim();
             match (text.is_empty(), number(text)) {
                 (true, _) => out.push(f32::NAN),
-                (false, Some(value)) => out.push(value as f32),
+                (false, Some(value)) => out.push(value),
                 _ => {
                     return refuse_as(
                         scope,
@@ -557,7 +556,7 @@ fn numbers(scope: &'static str, record: &Record<'_>, text: &str, chosen: &[usize
         let field = fields.get(at).copied().unwrap_or_default();
         match (field.is_empty(), number(field)) {
             (true, _) => out.push(f32::NAN),
-            (false, Some(value)) => out.push(value as f32),
+            (false, Some(value)) => out.push(value),
             _ => return record.refuse(scope),
         }
     }
@@ -576,6 +575,7 @@ fn setting(kind: Kind, record: &Record<'_>) -> R<Option<(Setting, Vec<f32>)>> {
         "Bank Sta" => (Setting::Banks, own(&[0, 1])?),
         // The text has the expansion first, the compiled table the contraction.
         "Exp/Cntr" => (Setting::Losses, own(&[1, 0])?),
+        "Exp/Cntr(USF)" => (Setting::UnsteadyLosses, own(&[1, 0])?),
         "Levee" => {
             let mut values = own(&[1, 2, 4, 5])?;
             for (side, flag) in own(&[0, 3])?.into_iter().enumerate() {
@@ -626,7 +626,7 @@ fn setting(kind: Kind, record: &Record<'_>) -> R<Option<(Setting, Vec<f32>)>> {
             }
             (Setting::Culvert, values)
         }
-        "IW Gate Name" | "LW Gate Name" => (Setting::Gate, row(&[1, 2, 3, 4])?),
+        "IW Gate Name" | "LW Gate Name" => (Setting::Gate, row(&[1, 2, 3, 4, 5, 6, 7, 8, 9])?),
         _ => return Ok(None),
     }))
 }
@@ -803,12 +803,12 @@ pub(super) fn parse(doc: &Document) -> R<Authored> {
                         let length = fields.first().and_then(|t| number(t));
                         let angle = match fields.get(1).copied().unwrap_or_default() {
                             "" => Some(None),
-                            text => number(text).map(|n| Some(n as f32)),
+                            text => number(text).map(Some),
                         };
                         let (Some(length), Some(angle)) = (length, angle) else {
                             return record.refuse(GEOMETRY);
                         };
-                        junction.lengths.push((length as f32, angle));
+                        junction.lengths.push((length, angle));
                     }
                     _ => {}
                 }
@@ -864,7 +864,7 @@ pub(super) fn parse(doc: &Document) -> R<Authored> {
         stations,
         areas,
         junctions,
-        composite_slope: slope as f32,
+        composite_slope: slope,
     })
 }
 
@@ -909,6 +909,12 @@ impl Station {
             pair(Setting::Lengths, section.lengths.to_vec());
             pair(Setting::Banks, section.banks.to_vec());
             pair(Setting::Losses, section.losses[..2].to_vec());
+            let unsteady = &section.losses[2..];
+            if stated(Setting::UnsteadyLosses).next().is_some()
+                || unsteady.iter().any(|value| !value.is_nan())
+            {
+                pair(Setting::UnsteadyLosses, unsteady.to_vec());
+            }
             pair(Setting::Roughness, section.authored_roughness.concat());
             pair(Setting::Obstructions, section.obstructions.concat());
             let blocks: Vec<_> = section.ineffective.iter().map(|(row, _)| *row).collect();
@@ -961,15 +967,22 @@ impl Station {
             let mut values = Vec::new();
             if let Some((groups, _)) = &found.gates {
                 for row in Structures::owned(groups, node.at)? {
-                    let coefficient = match groups.i32(row, "Method")? {
+                    let method = groups.i32(row, "Method")?;
+                    let coefficient = match method {
                         1 => "Radial Coef",
                         _ => "Sluice Coef",
                     };
-                    values.extend(cells(
-                        groups,
-                        row,
-                        &["Width", "Height", "Invert", coefficient],
-                    )?);
+                    let columns = [
+                        "Width",
+                        "Height",
+                        "Invert",
+                        coefficient,
+                        "Trunion Exponent",
+                        "Open Exponent",
+                        "Head Exponent",
+                    ];
+                    values.extend(cells(groups, row, &columns)?);
+                    values.extend([method as f32, groups.f32_or_blank(row, "Weir Coef")?]);
                 }
             }
             pair(Setting::Gate, values);

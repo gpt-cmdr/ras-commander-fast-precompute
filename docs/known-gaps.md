@@ -145,8 +145,10 @@ plans of the HEC-RAS 6.6 example projects, so these limits apply:
 - **Settings that are not compared with the text.** The most used settings are
   ([list](usage.md#general-1d-route)). The others are read from the compiled geometry only: Manning's n by elevation, minor losses, the
   permanent switch of ineffective areas, hydraulic table settings, piers, abutments, bridge method coefficients,
-  culvert inverts and stations, gate exponents, storage area outlines, and all settings of storage area connections. If you edit one of these in
+  culvert inverts and stations, orifice coefficients of gates, storage area outlines, and all settings of storage area connections. If you edit one of these in
   the text and do not run the geometry preprocessor again, the old value is written and nothing is refused.
+- **Multiple openings** whose stations cut through the ground or the deck, so that neither end of the opening lies between
+  them, are refused as having no opening.
 - **Geometry from fast-preprocess** has not been compared on this route.
 - **Refused structures.** Pump stations, breaches, culverts and pilot flows in inline structures, gates in storage area connections,
   lateral structures to another reach or to a 2D area, overflow gates, user gate curves, Hager's equation, user-defined headwater or

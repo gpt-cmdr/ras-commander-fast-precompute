@@ -84,6 +84,22 @@ fn rekey<T>(key: &'static str, result: R<T>) -> R<T> {
     })
 }
 
+/// Text as a binary32 number. A value that type cannot hold is none.
+fn number(text: &str) -> Option<f32> {
+    let exact = general_2d::text::number(text)?;
+    let value = exact as f32;
+    (value.is_finite() && (value != 0.0 || exact == 0.0)).then_some(value)
+}
+
+/// The path, size and hash of a file, or nothing when there is no such file.
+fn state(path: &Path) -> R<Option<Value>> {
+    Ok(if path.try_exists()? {
+        Some(source::assessment(path)?)
+    } else {
+        None
+    })
+}
+
 /// File references come from the records, never from the prose of a description.
 fn resolve(project: &Path, selected: &str) -> R<source::ProjectSources> {
     source::resolve_records(project, selected, &|role, text| {
@@ -159,7 +175,8 @@ struct Model {
     geometry: compiled::Compiled,
     authored: authored::Authored,
     flow: flow::Flow<flow::Ordinates>,
-    dss: Vec<PathBuf>,
+    /// The path, size and hash of each DSS file before it was read.
+    dss: Vec<Value>,
 }
 
 fn admit(sources: &source::ProjectSources, plan: plan::Plan) -> R<Model> {
@@ -204,11 +221,16 @@ fn cores(authored: i32, requested: Option<u32>, host: u32) -> R<(i32, Option<i32
     Ok((wanted, requested.map(|_| wanted)))
 }
 
-/// The short identifier in the plan HDF an earlier run left next to the plan.
-fn compiled_short_id(plan: &Path) -> R<Option<(PathBuf, String)>> {
+/// Where an earlier run leaves its plan HDF.
+fn plan_hdf(plan: &Path) -> PathBuf {
     let mut name = plan.as_os_str().to_owned();
     name.push(".hdf");
-    let path = PathBuf::from(name);
+    PathBuf::from(name)
+}
+
+/// The short identifier in the plan HDF an earlier run left next to the plan.
+fn compiled_short_id(plan: &Path) -> R<Option<(PathBuf, String)>> {
+    let path = plan_hdf(plan);
     if !path.try_exists()? {
         return Ok(None);
     }
@@ -313,6 +335,8 @@ fn compile(
     let project = general_2d::project(&general_2d::read("project", &sources.project)?, EXPORTS)?;
 
     let mut plan = plan::parse(&general_2d::read("plan", &sources.plan)?)?;
+    let earlier = plan_hdf(&sources.plan);
+    let earlier_state = state(&earlier)?;
     let renamed = short_id(&mut plan, &sources.plan, options.short_id_from_hdf)?;
     let model = admit(&sources, plan)?;
     let plan = &model.plan;
@@ -388,12 +412,13 @@ fn compile(
             Ok(record)
         })
         .collect::<R<Vec<_>>>()?;
-    let dss = model
-        .dss
-        .iter()
-        .map(|path| source::assessment(path))
-        .collect::<Result<Vec<_>, _>>()?;
-    if sources.manifest()? != inputs {
+    // The manifest leaves out the DSS files and the earlier plan HDF.
+    let mut changed = sources.manifest()? != inputs || state(&earlier)? != earlier_state;
+    for before in &model.dss {
+        let path = before["path"].as_str().ok_or("DSS path")?;
+        changed |= state(Path::new(path))?.as_ref() != Some(before);
+    }
+    if changed {
         return refuse_as(INPUT, "the inputs changed during the build");
     }
     let mut receipt = json!({
@@ -402,7 +427,7 @@ fn compile(
         "scope": "feature-checked 1D finite-difference unsteady plan and sidecars",
         "hec_ras_version": compiled::BANNER,
         "input_manifest": inputs,
-        "boundary_dss": dss,
+        "boundary_dss": model.dss,
         "outputs": outputs,
         "runtime_project": runtime,
         "text_versions": {

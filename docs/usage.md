@@ -197,26 +197,26 @@ route does not compute hydraulic tables. `NEW_DIR` receives the same five files 
 | Series source | Inline ordinates, or DSS 7 records of instantaneous flow in CFS without missing values |
 | Flow regime | Subcritical, or mixed flow with the Froude reduction |
 | Time step | Fixed |
-| Cores | Automatic (`0`), or a count up to the target host's. `--cores N` sets it in the plan HDF and in the bundle's plan copy |
+| Cores | Automatic (`0`), or a count up to the target host's. `--cores N` sets it in the plan HDF and in the bundle's plan copy, if the plan has a `UNET D1 Cores` record |
 
 **Refused.** Everything else, with exit code 3, and nothing is written. The key names the part, and the text names the
 record, table or structure:
 
 | Key | Covers |
 | --- | --- |
-| `general_1d.input` | Project file, file names, sediment, gridded precipitation, and files that change during the build |
+| `general_1d.input` | A missing plan, flow, geometry or compiled geometry file, the project file, file names, sediment, gridded precipitation, and inputs that change during the build |
 | `general_1d.plan` | Any plan record or value outside the list, such as an adaptive time step or a window over 194 days |
 | `general_1d.short_id` | A plan renamed after its last run ([below](#a-plan-renamed-after-its-last-run)) |
 | `general_1d.flow` | Any flow record outside the list, such as rules, elevation-controlled gates, observed internal stages, a restart file, or a reach end without one boundary condition |
 | `general_1d.geometry` | Any geometry record outside the list, such as pump stations or Modified Puls routing |
-| `general_1d.compiled_geometry` | A missing, incomplete or stale `.gNN.hdf`, or one from another HEC-RAS release |
+| `general_1d.compiled_geometry` | An incomplete or stale `.gNN.hdf`, or one from another HEC-RAS release |
 | `general_1d.cross_section`, `general_1d.junction`, `general_1d.storage_area` | Settings of these parts outside the table above |
 | `general_1d.bridge`, `general_1d.culvert`, `general_1d.gate` | WSPRO, pier debris, ice cover, blocked culverts, other culvert shapes, other gate types, user gate curves |
 | `general_1d.inline_structure`, `general_1d.lateral_structure` | Culverts or a pilot flow in an inline structure; a lateral structure to another reach, to a 2D area or with Hager's equation |
 | `general_1d.breach` | Any breach that the plan defines |
 | `host.processors` | More 1D cores than the target host has |
 
-A file that is missing, or an HDF writer that cannot run, is not a refusal and exits with 2.
+A missing project file, or an HDF writer that cannot run, is not a refusal and exits with 2.
 
 **Compiled geometry and text.** The numbers in `.xGG` come from the compiled geometry, because HEC-RAS writes the
 same values to both. The geometry text supplies the few that HEC-RAS does not compile, such as junction lengths.
@@ -224,10 +224,11 @@ A difference between the two means that the text was edited after the last geome
 `general_1d.compiled_geometry`, and the text names the setting and the river station. The route compares:
 
 - the geometry title, the reaches, river stations and junctions, and their order;
-- for cross sections: ground points, reach lengths, bank stations, Manning's n by station, contraction and expansion,
+- for cross sections: ground points, reach lengths, bank stations, Manning's n by station, steady and unsteady contraction and
+  expansion,
   levees, ineffective areas and obstructions;
 - for structures: weir crests, deck outlines, the distance, width and coefficient of weirs and decks, user curves, the shape,
-  size, length, roughness and losses of culverts, and the size, invert and coefficient of gates;
+  size, length, roughness and losses of culverts, and the size, invert, type, coefficients and exponents of gates;
 - the volume curve, or the area and lowest elevation, of storage areas.
 
 Other settings are not compared; see [known gaps](known-gaps.md#general-1d-route).

@@ -150,13 +150,12 @@ pub(super) fn opening(floor: &[Point], chord: &[Point], range: Option<[f32; 2]>)
         return None;
     }
     let inside = |p: &Point| left[0] <= p[0] && p[0] <= right[0];
+    // The lines do not meet between two contacts, so any vertex of either shows which is higher.
     let shut = |[a, b]: [Point; 2]| {
+        let between = |p: &&Point| a[0] < p[0] && p[0] < b[0];
         let above = |p: &Point| height(chord, p[0]).is_some_and(|z| p[1] > z);
-        a[0] < b[0]
-            && floor
-                .iter()
-                .filter(|p| a[0] < p[0] && p[0] < b[0])
-                .any(above)
+        let below = |p: &Point| height(floor, p[0]).is_some_and(|z| p[1] < z);
+        floor.iter().filter(between).any(above) || chord.iter().filter(between).any(below)
     };
     let shut: Vec<[Point; 2]> = contacts
         .windows(2)
@@ -375,6 +374,20 @@ mod tests {
             gap.roof,
             [[7.0, 6.0], [15.0, 6.0], [25.0, 6.0], [33.0, 6.0]]
         );
+    }
+
+    #[test]
+    fn a_chord_below_straight_ground_closes_part_of_the_opening() {
+        let chord = [[0.0, 10.0], [10.0, -10.0], [20.0, 10.0], [40.0, 10.0]];
+        // A vertex on the straight ground changes nothing.
+        for ground in [
+            &[[0.0, 0.0], [40.0, 0.0]][..],
+            &[[0.0, 0.0], [10.0, 0.0], [40.0, 0.0]],
+        ] {
+            let gap = opening(ground, &chord, None).expect("two parts are open");
+            assert_eq!(gap.closed, [[5.0, 15.0]]);
+            assert!(gap.roof.iter().all(|p| p[1] >= 0.0));
+        }
     }
 
     #[test]

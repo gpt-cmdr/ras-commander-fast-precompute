@@ -49,6 +49,8 @@ struct Model {
     compiled_id: Option<&'static str>,
     /// Content of `flows.dss` in the project folder.
     dss: Option<Vec<u8>>,
+    /// A file of the project that grows while the plan HDF is written.
+    growing: Option<&'static str>,
 }
 
 /// Compound rows by column name. A column a row does not name is blank.
@@ -272,6 +274,9 @@ fn structures(add: &mut dyn FnMut(&str, Table)) {
         ("Height", N(5.)),
         ("Invert", N(2.)),
         ("Sluice Coef", N(0.6)),
+        ("Trunion Exponent", N(0.)),
+        ("Open Exponent", N(1.)),
+        ("Head Exponent", N(0.5)),
         ("Weir Coef", N(3.)),
         ("Spillway Shape", S(broad)),
         ("Openings", N(1.)),
@@ -641,6 +646,7 @@ impl Model {
             version: "1.0.20 (20Sep2024)",
             compiled_id: None,
             dss: None,
+            growing: None,
         }
     }
 
@@ -713,8 +719,19 @@ impl Model {
         // A 6.6 project path is a Windows path, whatever system builds the bundle.
         let runtime = |_: &Path| Ok(RUNTIME.to_owned());
         let project = model.join("Fake.prj");
+        let writer = |args: &[&Path]| -> R<()> {
+            if let Some(name) = self.growing {
+                let path = model.join(name);
+                let mut raw = fs::read(&path).unwrap_or_default();
+                raw.push(0);
+                fs::write(path, raw)?;
+            }
+            writer(args)
+        };
         let built = build_with(&project, "p01", &writer, &runtime, &out, options);
-        assert_eq!(read()?, before, "the build changed an input");
+        if self.growing.is_none() {
+            assert_eq!(read()?, before, "the build changed an input");
+        }
         assert_eq!(out.exists(), built.is_ok());
         built.map(|()| Bundle { dir })
     }
@@ -864,6 +881,16 @@ fn a_plan_hdf_with_the_same_short_identifier_changes_nothing() {
 }
 
 #[test]
+fn an_earlier_plan_hdf_that_changes_during_the_build_is_refused() {
+    let wanted = "the inputs changed during the build";
+    let mut model = Model::new();
+    model.growing = Some("Fake.p01.hdf");
+    model.refused("general_1d.input", wanted);
+    model.compiled_id = Some("Fake");
+    model.refused("general_1d.input", wanted);
+}
+
+#[test]
 fn a_short_identifier_that_cannot_be_read_is_refused() {
     let mut model = Model::new();
     model.refused_with(&from_hdf(), SHORT_ID, "needs the plan HDF next to the plan");
@@ -962,6 +989,9 @@ fn a_dss_boundary_takes_its_interval_from_the_pathname() {
     // The reference must stay inside the project folder.
     model.edit("u01", &file.display().to_string(), "flows.dss");
     model.dss = Some(fs::read(&file).unwrap());
+    model.growing = Some("flows.dss");
+    model.refused("general_1d.input", "the inputs changed during the build");
+    model.growing = None;
     let bundle = model.build(&Options::default()).unwrap();
     has(
         &bundle.text("Fake.b01"),
@@ -1090,6 +1120,38 @@ fn text_outside_the_feature_set_is_refused_by_name() {
         ),
         (
             "u01",
+            "Friction Slope=0.001,0\n",
+            "Friction Slope=0.001,0\n\
+             Boundary Location=Fake River      ,Fake Reach      ,300     ,        ,,,,\n\
+             Friction Slope=0.001,0\n",
+            "flow",
+            "internal boundary condition at Fake River Fake Reach 300",
+        ),
+        (
+            "u01",
+            "Friction Slope=0.001,0\n",
+            "Friction Slope=0.001,0\n\
+             Boundary Location=Fake River      ,Fake Reach      ,300     ,        ,,,,\n\
+             Rating Curve= 2 \n       5       0      20     500\n",
+            "flow",
+            "internal boundary condition at Fake River Fake Reach 300",
+        ),
+        (
+            "u01",
+            "500     ,100\n",
+            "500     ,1e100\n",
+            "flow",
+            "Initial Flow Loc=",
+        ),
+        (
+            "u01",
+            "Elev=Pool            ,6",
+            "Elev=Pool            ,1e100",
+            "flow",
+            "Initial Storage Elev=",
+        ),
+        (
+            "u01",
             "Initial Storage Elev=Pool",
             "Initial Storage Elev=Pond",
             "storage_area",
@@ -1188,6 +1250,26 @@ fn a_setting_newer_than_the_compiled_geometry_is_refused() {
             ",10,5,2,0.6,",
             ",12,5,2,0.6,",
             "gates of Fake River Fake Reach 150",
+        ),
+        (
+            ",0.5,0,3\n",
+            ",0.5,1,3\n",
+            "gates of Fake River Fake Reach 150",
+        ),
+        (
+            ",0.5,0,3\n",
+            ",0.5,0,4\n",
+            "gates of Fake River Fake Reach 150",
+        ),
+        (
+            ",0.6,0,1,0.5",
+            ",0.6,0,1,0.6",
+            "gates of Fake River Fake Reach 150",
+        ),
+        (
+            "Exp/Cntr=0.3,0.1",
+            "Exp/Cntr(USF)=0.5,0.1\nExp/Cntr=0.3,0.1",
+            "unsteady contraction and expansion",
         ),
         ("25       4", "25       6", "storage areas"),
         ("Area Type= 1", "Area Type= 0", "storage areas"),
@@ -1311,14 +1393,6 @@ fn compiled_structures_outside_the_feature_set_are_refused() {
             "culvert",
             "barrel stations are missing",
         ),
-        (
-            &gate,
-            0,
-            "Method",
-            N(2.),
-            "gate",
-            "only sluice and radial gates",
-        ),
         (&gate, 0, "Head Reference", N(2.), "gate", "head reference"),
         (
             &all,
@@ -1381,6 +1455,11 @@ fn compiled_structures_outside_the_feature_set_are_refused() {
         model.set(table, row, column, cell);
         model.refused(&format!("general_1d.{key}"), wanted);
     }
+    // The text states the gate type as well.
+    let mut model = Model::new();
+    model.edit("g01", ",0.5,0,3\n", ",0.5,2,3\n");
+    model.set(&gate, 0, "Method", N(2.));
+    model.refused("general_1d.gate", "only sluice and radial gates");
 }
 
 #[test]

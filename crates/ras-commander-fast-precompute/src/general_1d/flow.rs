@@ -1,14 +1,15 @@
 //! Unsteady flow text admission, and the DSS records it names.
 
-use super::{FLOW, compiled::Compiled, plan::Plan, refuse_as, rekey};
+use super::{FLOW, compiled::Compiled, number, plan::Plan, refuse_as, rekey};
 use crate::{
     R,
     general_2d::{
         plan::{interval, title},
-        text::{Cards, Document, Record, count, fixed_rows, number, records_without},
+        text::{Cards, Document, Record, count, fixed_rows, records_without},
     },
 };
-use std::path::{Path, PathBuf};
+use serde_json::Value;
+use std::path::Path;
 
 fn refuse<T>(detail: impl Into<String>) -> R<T> {
     refuse_as(FLOW, detail)
@@ -184,7 +185,11 @@ fn admit(table: &[(&str, Option<&[&str]>)], key: &str, value: &str, line: usize)
 
 fn numbers(key: &str, rows: &[Record<'_>], at: &mut usize, count: usize) -> R<Vec<f32>> {
     let found = fixed_rows(&format!("flow record {key}"), rows, at, count, 8, 10, true)?;
-    Ok(found.into_iter().map(|value| value as f32).collect())
+    let values: Vec<f32> = found.into_iter().map(|value| value as f32).collect();
+    if values.iter().any(|value| !value.is_finite()) {
+        return refuse(format!("flow record {key} holds a value outside binary32"));
+    }
+    Ok(values)
 }
 
 /// `River,Reach,RS,value`, with blank fields allowed only between the station and the value.
@@ -195,10 +200,7 @@ fn located(key: &str, value: &str, width: usize) -> R<([String; 3], f32)> {
         && middle.iter().all(|field| field.is_empty())
         && let Some(number) = number(last)
     {
-        return Ok((
-            [river, reach, station].map(|t| (*t).to_owned()),
-            number as f32,
-        ));
+        return Ok(([river, reach, station].map(|t| (*t).to_owned()), number));
     }
     refuse(format!(
         "flow record {key}={} is not supported",
@@ -245,7 +247,7 @@ fn series(cards: &Cards<'_>, scope: &str, values: Vec<f32>) -> R<Series> {
     let factor = |key: &str| -> R<Option<f32>> {
         match cards.get(key) {
             None | Some("") => Ok(None),
-            Some(text) => match number(text).map(|n| n as f32) {
+            Some(text) => match number(text) {
                 Some(value) if value.is_finite() && value >= 0.0 => Ok(Some(value)),
                 _ => refuse(format!("{scope}: {key}={text} is not a positive number")),
             },
@@ -350,7 +352,7 @@ fn boundary(rows: &[Record<'_>], at: &mut usize, place: Place, line: usize) -> R
                 .collect::<Vec<_>>()
                 .as_slice()
             {
-                [slope] | [slope, "0"] => number(slope).map(|n| n as f32),
+                [slope] | [slope, "0"] => number(slope),
                 _ => None,
             };
             match slope.filter(|slope| slope.is_normal() && (0.0..1.0).contains(slope)) {
@@ -457,7 +459,7 @@ fn read(doc: &Document) -> R<Flow<Series>> {
                 let fields: Vec<&str> = value.split(',').map(str::trim).collect();
                 let found = match fields.as_slice() {
                     // A last field other than 0 holds the level fixed.
-                    [name, level] | [name, level, "0"] => number(level).map(|n| (*name, n as f32)),
+                    [name, level] | [name, level, "0"] => number(level).map(|n| (*name, n)),
                     _ => None,
                 };
                 match found {
@@ -506,13 +508,14 @@ fn read(doc: &Document) -> R<Flow<Series>> {
 struct Library {
     #[cfg(feature = "dss")]
     open: std::collections::BTreeMap<
-        PathBuf,
+        std::path::PathBuf,
         (
             dss_core::dss7::Dss7File<std::fs::File>,
             dss_core::dss7::Dss7Catalog,
         ),
     >,
-    files: Vec<PathBuf>,
+    /// The path, size and hash of each file before it was read.
+    files: Vec<Value>,
 }
 
 impl Library {
@@ -527,6 +530,7 @@ impl Library {
             Err(error) => return refuse(format!("DSS file {file}: {error}")),
         };
         if !self.open.contains_key(&file) {
+            self.files.push(crate::source::assessment(&file)?);
             let mut reader = match Dss7File::open(&file) {
                 Ok(reader) => reader,
                 Err(error) => {
@@ -537,7 +541,6 @@ impl Library {
                 }
             };
             let catalog = reader.catalog()?;
-            self.files.push(file.clone());
             self.open.insert(file.clone(), (reader, catalog));
         }
         let Some((reader, catalog)) = self.open.get_mut(&file) else {
@@ -635,7 +638,7 @@ impl Library {
 
 impl Flow<Series> {
     /// Read every series over the simulation window. Also returns the DSS files used.
-    pub(super) fn load(self, root: &Path, plan: &Plan) -> R<(Flow<Ordinates>, Vec<PathBuf>)> {
+    pub(super) fn load(self, root: &Path, plan: &Plan) -> R<(Flow<Ordinates>, Vec<Value>)> {
         let mut library = Library::default();
         let mut boundaries = Vec::with_capacity(self.boundaries.len());
         for Boundary { place, forcing } in self.boundaries {

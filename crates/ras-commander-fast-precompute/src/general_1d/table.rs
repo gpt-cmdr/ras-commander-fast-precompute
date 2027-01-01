@@ -2,7 +2,7 @@
 
 use super::{COMPILED, refuse_as};
 use crate::R;
-use hdf5_reader::{Datatype, Hdf5File, StringSize};
+use hdf5_reader::{ByteOrder::LittleEndian, Datatype, Hdf5File, StringSize};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -40,8 +40,15 @@ impl Table {
         let mut columns = Vec::new();
         for field in fields {
             let (kind, width) = match &field.datatype {
-                Datatype::FloatingPoint { size: 4, .. } => (Kind::F32, 4),
-                Datatype::FixedPoint { size: 4, .. } => (Kind::I32, 4),
+                Datatype::FloatingPoint {
+                    size: 4,
+                    byte_order: LittleEndian,
+                } => (Kind::F32, 4),
+                Datatype::FixedPoint {
+                    size: 4,
+                    byte_order: LittleEndian,
+                    ..
+                } => (Kind::I32, 4),
                 Datatype::FixedPoint { size: 1, .. } => (Kind::U8, 1),
                 Datatype::String {
                     size: StringSize::Fixed(size),

@@ -307,8 +307,10 @@ pub(super) fn write(
     }
     connected(geometry)?;
     for boundary in &flow.boundaries {
-        if let (Place::Section(id), Forcing::Flow(_) | Forcing::Stage(_)) =
-            (&boundary.place, &boundary.forcing)
+        // Only the ends of the network take the other kinds.
+        let inner = matches!(boundary.forcing, Forcing::Lateral(_) | Forcing::Gates(_));
+        if let Place::Section(id) = &boundary.place
+            && !inner
             && !up.iter().chain(&down).any(|(_, end, _)| end == id)
         {
             return refuse_as(
