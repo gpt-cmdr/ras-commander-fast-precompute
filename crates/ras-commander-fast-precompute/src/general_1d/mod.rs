@@ -118,6 +118,7 @@ pub fn build_general_1d(
         project,
         plan,
         &|args| run_writer(writer, args),
+        &|project| general_2d::runtime_project(Release::V66, project),
         destination,
         options,
     )
@@ -127,10 +128,11 @@ fn build_with(
     project: &Path,
     plan: &str,
     writer: &dyn Fn(&[&Path]) -> R<()>,
+    runtime: &dyn Fn(&Path) -> R<String>,
     destination: &Path,
     options: &Options,
 ) -> R<()> {
-    let built = compile(project, plan, writer, destination, options);
+    let built = compile(project, plan, writer, runtime, destination, options);
     rekey(INPUT, built).map_err(|error| {
         if error.is::<Refusal>() {
             return error;
@@ -285,6 +287,7 @@ fn compile(
     project_path: &Path,
     selected: &str,
     writer: &dyn Fn(&[&Path]) -> R<()>,
+    runtime: &dyn Fn(&Path) -> R<String>,
     destination: &Path,
     options: &Options,
 ) -> R<()> {
@@ -328,7 +331,7 @@ fn compile(
         Err(error) => return refuse_as("host.processors", error.to_string()),
     };
     let (cores, rewrite) = cores(plan.cores, options.cores, host.count)?;
-    let runtime = general_2d::runtime_project(Release::V66, &sources.project)?;
+    let runtime = runtime(&sources.project)?;
     let dss = match plan.dss.as_str() {
         "dss" => general_2d::dss_name(Release::V66, &stem, &runtime),
         name => sibling(&runtime, name),

@@ -21,6 +21,7 @@ const STRUCTURES: &str = "/Geometry/Structures";
 const ATTRIBUTES: &str = "/Geometry/Structures/Attributes";
 const SECTIONS: &str = "/Geometry/Cross Sections/Attributes";
 const NODES: &str = "/Geometry/GeomPreprocess/Node Info/Node Attributes";
+const RUNTIME: &str = r"C:\Models\Fake.prj";
 const STATIONS: [&str; 5] = ["500", "400", "300", "200", "100"];
 const GROUND: [[f64; 2]; 6] = [
     [0., 20.],
@@ -709,7 +710,10 @@ impl Model {
         };
         let before = read()?;
         let out = dir.path().join("out");
-        let built = build_with(&model.join("Fake.prj"), "p01", &writer, &out, options);
+        // A 6.6 project path is a Windows path, whatever system builds the bundle.
+        let runtime = |_: &Path| Ok(RUNTIME.to_owned());
+        let project = model.join("Fake.prj");
+        let built = build_with(&project, "p01", &writer, &runtime, &out, options);
         assert_eq!(read()?, before, "the build changed an input");
         assert_eq!(out.exists(), built.is_ok());
         built.map(|()| Bundle { dir })
@@ -800,6 +804,7 @@ fn a_reach_with_every_kind_of_structure_becomes_a_bundle() {
         &execution,
         "Gate #1                5      10       2      .8       F       1       F\n",
     );
+    has(&boundary, "C:\\Models\\Fake.dss\n");
     // The flow series in hours.
     has(
         &boundary,
@@ -847,13 +852,8 @@ fn a_plan_hdf_with_the_same_short_identifier_changes_nothing() {
     model.compiled_id = Some("Fake   ");
     for options in [Options::default(), from_hdf()] {
         let bundle = model.build(&options).unwrap();
-        // The boundary sidecar also holds the path of the project folder.
-        let folder = |text: String| -> Vec<String> {
-            let lines = text.lines().filter(|line| !line.contains("Fake.dss"));
-            lines.map(str::to_owned).collect()
-        };
         for name in ["Fake.b01", "Fake.x01"] {
-            assert_eq!(folder(bundle.text(name)), folder(plain.text(name)));
+            assert_eq!(bundle.text(name), plain.text(name));
         }
         assert_eq!(
             bundle.text("Fake.p01"),
