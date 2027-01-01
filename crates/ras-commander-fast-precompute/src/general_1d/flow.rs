@@ -645,6 +645,15 @@ impl Flow<Series> {
             let mut read = |series: &Series| library.ordinates(root, series, plan);
             let forcing = match forcing {
                 Forcing::Flow(series) => Forcing::Flow(read(&series)?),
+                // The reader takes only flow records, whose values must not become stages.
+                Forcing::Stage(Series {
+                    source: Source::Dss { path, .. },
+                    ..
+                }) => {
+                    return refuse(format!(
+                        "a stage hydrograph from DSS ({path}) is not supported"
+                    ));
+                }
                 Forcing::Stage(series) => Forcing::Stage(read(&series)?),
                 Forcing::Lateral(series) => Forcing::Lateral(read(&series)?),
                 Forcing::Uniform(series) => Forcing::Uniform(read(&series)?),

@@ -51,6 +51,8 @@ struct Model {
     dss: Option<Vec<u8>>,
     /// A file of the project that grows while the plan HDF is written.
     growing: Option<&'static str>,
+    /// The plan HDF next to the plan is there but cannot be opened as a file.
+    blocked: bool,
 }
 
 /// Compound rows by column name. A column a row does not name is blank.
@@ -317,6 +319,7 @@ fn tables() -> BTreeMap<String, Table> {
 
     let kind = "River:S,Reach:S,RS:S,Name:S,Len Left:f4,Len Channel:f4,Len Right:f4,\
                 Left Bank:f4,Right Bank:f4,Friction Mode:S,Contr:f4,Expan:f4,\
+                Contr (USF):f4,Expan (USF):f4,\
                 HP Start Elev:f4,HP Vert Incr:f4,HP Count:i4";
     let xs = "/Geometry/Cross Sections";
     let count = STATIONS.len();
@@ -647,6 +650,7 @@ impl Model {
             compiled_id: None,
             dss: None,
             growing: None,
+            blocked: false,
         }
     }
 
@@ -707,10 +711,18 @@ impl Model {
             ];
             hdf(&model.join("Fake.p01.hdf"), &groups, &BTreeMap::new())?;
         }
+        if self.blocked {
+            fs::create_dir(model.join("Fake.p01.hdf"))?;
+        }
         let read = || -> R<Vec<_>> {
             let files = fs::read_dir(&model)?.map(|entry| {
                 let path = entry?.path();
-                Ok((path.clone(), fs::read(path)?))
+                let raw = if path.is_dir() {
+                    Vec::new()
+                } else {
+                    fs::read(&path)?
+                };
+                Ok((path, raw))
             });
             files.collect()
         };
@@ -897,6 +909,50 @@ fn a_short_identifier_that_cannot_be_read_is_refused() {
     model.compiled_id = Some("");
     for options in [Options::default(), from_hdf()] {
         model.refused_with(&options, SHORT_ID, "no readable Plan ShortID");
+    }
+    // A folder of that name exists, and reading it as a file is an I/O error on every system.
+    model.compiled_id = None;
+    model.blocked = true;
+    for options in [Options::default(), from_hdf()] {
+        let wanted = "Fake.p01.hdf has no readable Plan ShortID";
+        model.refused_with(&options, SHORT_ID, wanted);
+    }
+}
+
+#[test]
+fn a_stage_hydrograph_is_read_from_the_text_and_never_from_dss() {
+    let inline = "Interval=1HOUR\nStage Hydrograph= 4 \n       6       7       8       9\n";
+    let mut model = Model::new();
+    model.edit("u01", "Friction Slope=0.001,0\n", inline);
+    let bundle = model.build(&Options::default()).unwrap();
+    has(
+        &bundle.text("Fake.b01"),
+        "       0       6       1       7       2       8       3       9\n",
+    );
+    let given = "Interval=1HOUR\nStage Hydrograph= 0 \nDSS File=flows.dss\n\
+                 DSS Path=//FAKE/FLOW/01JAN2020/30MIN/RUN/\nUse DSS=True\n";
+    model.edit("u01", inline, given);
+    model.refused("general_1d.flow", "a stage hydrograph from DSS");
+}
+
+#[test]
+fn unsteady_losses_must_match_the_compiled_ones() {
+    let mut model = Model::new();
+    for row in 0..STATIONS.len() {
+        model.set(SECTIONS, row, "Contr (USF)", N(0.1));
+        model.set(SECTIONS, row, "Expan (USF)", N(0.5));
+    }
+    let text = model.text.get_mut("g01").unwrap();
+    *text = text.replace(
+        "Exp/Cntr=0.3,0.1\n",
+        "Exp/Cntr(USF)=0.5,0.1\nExp/Cntr=0.3,0.1\n",
+    );
+    model.build(&Options::default()).unwrap();
+    let wanted = "unsteady contraction and expansion coefficients of Fake River Fake Reach 500";
+    for other in ["Exp/Cntr(USF)=0.6,0.1\n", "Exp/Cntr(USF)=0.5,0.2\n", ""] {
+        let mut model = model.clone();
+        model.edit("g01", "Exp/Cntr(USF)=0.5,0.1\n", other);
+        model.refused("general_1d.compiled_geometry", wanted);
     }
 }
 

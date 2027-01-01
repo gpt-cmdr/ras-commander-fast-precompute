@@ -194,7 +194,7 @@ route does not compute hydraulic tables. `NEW_DIR` receives the same five files 
 | Reach ends | Flow or stage hydrograph, rating curve, normal depth |
 | Lateral inflow | Point inflow to a cross section or storage area, uniform inflow over a range of sections |
 | Gate openings | Inline time series |
-| Series source | Inline ordinates, or DSS 7 records of instantaneous flow in CFS without missing values |
+| Series source | Inline ordinates, or DSS 7 records of instantaneous flow in CFS without missing values. Stage hydrographs are inline only |
 | Flow regime | Subcritical, or mixed flow with the Froude reduction |
 | Time step | Fixed |
 | Cores | Automatic (`0`), or a count up to the target host's. `--cores N` sets it in the plan HDF and in the bundle's plan copy, if the plan has a `UNET D1 Cores` record |

@@ -228,6 +228,15 @@ fn plan_hdf(plan: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
+/// Refuse a plan HDF that is there but cannot be checked.
+fn unreadable<T>(hdf: &Path, error: &dyn std::error::Error) -> R<T> {
+    let name = general_2d::file_name(hdf)?;
+    refuse_as(
+        SHORT_ID,
+        format!("{name} has no readable Plan ShortID to check the plan against: {error}"),
+    )
+}
+
 /// The short identifier in the plan HDF an earlier run left next to the plan.
 fn compiled_short_id(plan: &Path) -> R<Option<(PathBuf, String)>> {
     let path = plan_hdf(plan);
@@ -239,17 +248,13 @@ fn compiled_short_id(plan: &Path) -> R<Option<(PathBuf, String)>> {
         let group = file.group("/Plan Data/Plan Information")?;
         Ok(group.attribute("Plan ShortID")?.read_string()?)
     };
-    let name = general_2d::file_name(&path)?;
     match read() {
         Ok(text) => {
             let text = text.trim_matches([' ', '\0']);
             let text = general_2d::plan::title("Plan ShortID", text, 64);
             Ok(Some((path, rekey(SHORT_ID, text)?)))
         }
-        Err(error) => refuse_as(
-            SHORT_ID,
-            format!("{name} has no readable Plan ShortID to check the plan against: {error}"),
-        ),
+        Err(error) => unreadable(&path, &*error),
     }
 }
 
@@ -336,7 +341,10 @@ fn compile(
 
     let mut plan = plan::parse(&general_2d::read("plan", &sources.plan)?)?;
     let earlier = plan_hdf(&sources.plan);
-    let earlier_state = state(&earlier)?;
+    let earlier_state = match state(&earlier) {
+        Ok(state) => state,
+        Err(error) => return unreadable(&earlier, &*error),
+    };
     let renamed = short_id(&mut plan, &sources.plan, options.short_id_from_hdf)?;
     let model = admit(&sources, plan)?;
     let plan = &model.plan;
