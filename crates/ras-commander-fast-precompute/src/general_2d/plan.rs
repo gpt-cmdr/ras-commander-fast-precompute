@@ -10,7 +10,7 @@ use chrono::{Duration, NaiveDate, NaiveDateTime};
 
 /// How a record is admitted.
 #[derive(Clone, Copy)]
-enum Rule {
+pub(crate) enum Rule {
     /// One of these exact values.
     Text(&'static [&'static str]),
     /// This number, however it is spelled in plain decimal notation.
@@ -94,7 +94,7 @@ const REQUIRED: &[(&str, Rule)] = &[
 ];
 
 /// Records that may be absent. Switches that would reach the solver must be off when present.
-const OPTIONAL: &[(&str, Rule)] = &[
+pub(crate) const OPTIONAL: &[(&str, Rule)] = &[
     ("Log Output Level", Number(0.0)),
     ("Global Vel Dist", List("0,0,0")),
     ("Global Log Level", Number(0.0)),
@@ -286,7 +286,7 @@ const INTERVALS: &[(&str, i64)] = &[
     ("1DAY", 86400),
 ];
 
-pub(super) fn interval(scope: &str, key: &str, text: &str) -> R<(&'static str, i64)> {
+pub(crate) fn interval(scope: &str, key: &str, text: &str) -> R<(&'static str, i64)> {
     match INTERVALS.iter().find(|(label, _)| *label == text) {
         Some(found) => Ok(*found),
         None => refuse(format!(
@@ -307,10 +307,10 @@ pub(super) struct Courant {
 
 /// A number written to both the HDF (binary32) and a fixed-width sidecar field.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Field {
-    pub(super) value: f32,
+pub(crate) struct Field {
+    pub(crate) value: f32,
     /// Legacy sidecar spelling: no leading zero before the decimal point.
-    pub(super) deck: String,
+    pub(crate) deck: String,
 }
 
 #[derive(Debug)]
@@ -357,7 +357,7 @@ pub(super) struct Plan {
     core_lines: Vec<usize>,
 }
 
-fn check(scope: &str, key: &str, raw: &str, rule: Rule) -> R<()> {
+pub(crate) fn check(scope: &str, key: &str, raw: &str, rule: Rule) -> R<()> {
     let value = raw.trim();
     let supported = match rule {
         Text(allowed) => allowed.contains(&value),
@@ -373,7 +373,7 @@ fn check(scope: &str, key: &str, raw: &str, rule: Rule) -> R<()> {
     }
 }
 
-fn rule(table: &[(&str, Rule)], key: &str) -> Option<Rule> {
+pub(crate) fn rule(table: &[(&str, Rule)], key: &str) -> Option<Rule> {
     table
         .iter()
         .find(|(name, _)| *name == key)
@@ -381,7 +381,7 @@ fn rule(table: &[(&str, Rule)], key: &str) -> Option<Rule> {
 }
 
 /// Titles are written into positional sidecar lines that the solver finds by section heading.
-pub(super) fn title(what: &str, text: &str, width: usize) -> R<String> {
+pub(crate) fn title(what: &str, text: &str, width: usize) -> R<String> {
     if text.is_empty() || text.len() > width || !text.bytes().all(|b| (b' '..=b'~').contains(&b)) {
         return refuse(format!(
             "{what} must be 1 to {width} printable ASCII characters"
@@ -401,7 +401,7 @@ pub(super) fn title(what: &str, text: &str, width: usize) -> R<String> {
 }
 
 /// A bounded number that must also fit an eight-column sidecar field exactly.
-fn field(cards: &Cards<'_>, key: &str, low: f64, high: f64) -> R<Field> {
+pub(crate) fn field(cards: &Cards<'_>, key: &str, low: f64, high: f64) -> R<Field> {
     let text = cards.need("plan", key)?;
     let Some(exact) = decimal(text).filter(|value| (low..=high).contains(value)) else {
         return refuse(format!(
@@ -421,7 +421,7 @@ fn field(cards: &Cards<'_>, key: &str, low: f64, high: f64) -> R<Field> {
     Ok(Field { value, deck })
 }
 
-fn whole(scope: &str, key: &str, text: &str, low: i32, high: i32) -> R<i32> {
+pub(crate) fn whole(scope: &str, key: &str, text: &str, low: i32, high: i32) -> R<i32> {
     match integer(text).filter(|value| (low..=high).contains(value)) {
         Some(value) => Ok(value),
         None => refuse(format!(
@@ -440,7 +440,7 @@ fn tolerance(scope: &str, key: &str, text: &str, high: f64) -> R<f32> {
 }
 
 /// `DDMMMYYYY` and `HHMM`, `HH:MM`, `2400` or `24:00`.
-fn moment(date: &str, time: &str) -> Option<NaiveDateTime> {
+pub(crate) fn moment(date: &str, time: &str) -> Option<NaiveDateTime> {
     const MONTHS: [&str; 12] = [
         "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
     ];

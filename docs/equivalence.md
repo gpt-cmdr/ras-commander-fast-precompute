@@ -7,8 +7,9 @@ exact project, plan, input revisions and geometry cache it names. It does not ex
 The engine is an independent open source project. These comparisons are RAS Commander evidence and
 imply no endorsement by HEC, USACE, FEMA or USGS.
 
-Bundles built with `--general-2d` have no rows here, because that route admits features rather than named
-plans. Its comparisons are in [validation.md](validation.md#general-2d-route).
+Bundles built with `--general-2d` or `--general-1d` have no rows here, because these routes admit features rather than
+named plans. Their comparisons are in validation.md, for the [2D route](validation.md#general-2d-route) and the
+[1D route](validation.md#general-1d-route).
 
 ## How to read the table
 

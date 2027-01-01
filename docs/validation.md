@@ -83,6 +83,66 @@ internal-line case has its own mesh.
 The unit tests in `general_2d/tests.rs` use an invented mesh. They break one relation at a time and check that
 the refusal names it.
 
+## General 1D route
+
+`--general-1d` ([usage](usage.md#general-1d-route)) admits plans by feature. Its rules were compared with the native
+files of the unsteady plans in the HEC-RAS 6.6 example projects. Each plan was run once through RAS Commander on Windows with one
+core, and its `.pNN.tmp.hdf`, `.bNN` and `.xGG` were kept before the solver changed them. The Rust bundles were built from
+the same text and the same compiled geometry. The
+[bundle harness](https://github.com/gpt-cmdr/ras-commander-fast-precompute/blob/main/harness/compare_bundle.py) compared them under the default allowlist.
+
+| Project file and plan | Covers | Result | Receipt SHA-256 |
+|---|---|---|---|
+| BaldEagle p01 | Bridge, inline structure with gates | `.x01` differs in one line; the rest is equivalent | `3fc7d40d0c779c3de1704331e9b48facf2bc12637dd277ad7c5a6984593eadfa` |
+| beaver p03 | Bridge with piers | equivalent | `1f59b797d5fa8ded10a99286f2ff22036f726362a79d3bd780aaeef4cd9212da` |
+| ContExp p01 | Inline structure with gates | equivalent | `cba2bf42ba2342d6bc9096a04a3c8446e16e7083750189339bb5410466b452cf` |
+| ContExp p03 | Inline structure with gates | equivalent | `5aed1bc54e91338e3738e108c1e9f12f6793bee90472cc605ba504e02758bd87` |
+| ContExp p04 | Inline structure with gates, minor losses | equivalent | `12d27f44ca6a3fa668b1e4cae40a7b254e9f9dc34e8a487f67716cc7f7b90082` |
+| Beav_Culvert p01 | Culverts | equivalent | `e43ba6d7b4efdd0bdf31ace76d09cb9dfd12517d95d726e89a9e7b1b2e2f0e87` |
+| CulvertFlap p01 | Lateral structure with flap-gated culverts, storage area | equivalent | `398bf3d56e5e4259d4f0d6c0a68afc5b1f29ec094e9fa1ac7a8e21bd01794e62` |
+| Diamond p01 | Four junctions, multiple openings, lateral structures, storage areas and connections | equivalent | `ed2dc363096c1bfbdd456ba4868271f79c3da989572d71958f4819c917845143` |
+| ModPulsRoutingTes p06 | Unsteady routing without structures | equivalent | `4783b2f4f5531c6e408d508d8fedf65338a9c28347f0ee1ca536e50e11b96d5f` |
+| Inline_3Gates p01 | Ogee inline weir with radial gates | equivalent | `1ae4eefe28efe350116e0fd1f5dd2902ccd251aa950838c2bd2cb067b15eabf4` |
+| JunctionHydraulics p01 | Junction, bridge, culverts | equivalent | `31a75cde7d9b08755ada51d929cc73c82997362f69a96ca95c86ff10b8217671` |
+| JunctionHydraulics p02 | Junction, bridge, culverts | equivalent | `2e99ab89df2d7748380ed70b53183f6d745ac9ca11c934870e60a89770a1afeb` |
+| TwoGateGrps p01 | Lateral structure with two gate groups, storage area | equivalent | `11bbfb05f51439e0f2b8e3d9c0daeccd20d1e8133bb7c9d4154b6165b8f6a9ef` |
+| Beav_Lateral p01 | Lateral structure with a gate and culverts, storage area | equivalent | `6ef0d40998ea14d39d23107d038ee485fd1819c3f947d0052fceb63d903ffd06` |
+| LatMultXS p01 | Lateral weir along several sections, storage area | equivalent | `c6e1fad16e1a2278e3e026e8cf435f3e65f6d8cf9d400a166a616abad2b3aba9` |
+| LatWeirCulverts p01 | Lateral weir with culverts, storage area | equivalent | `79cf96ba7d2cde53aa856cd6f2e5c0657560c4fbc08fceff480dac9569fb232a` |
+| MixedFlow p02 | Mixed flow regime, stage hydrograph | equivalent | `1b8c1193fceb7041f1d6d93693426bcd663f07e2da3f306806a9d3697a4981e9` |
+| 3ReachUnsteady p01 | Junction, bridge, culverts | equivalent | `5dae6aa90a71ec295af2f73e749b8bd24817b205a680675e7c062ad3f1853854` |
+| Beaver_LS_SAConn p01 | Lateral structures, storage area connection with culverts | equivalent | `3ce9af3d01c44b6cb18ba7abd59982536180a39391c0091c31f49d050166576c` |
+
+"Equivalent" has the same meaning as for the 2D route: all of the plan HDF outside the three default exceptions, and both
+sidecars byte for byte. In `BaldEagle p01` the plan HDF and `.b01` are equivalent. `.x01` has one line of 8,179 with
+another last digit in an elevation: 744.8254 in the native file, 744.8255 here.
+
+Results do not extend to other models, core counts or releases. The other captured plans of the example projects were refused
+with exit code 3, because they use a 2D area or something else that [usage](usage.md#general-1d-route) lists as refused.
+
+**Solver acceptance.** The native and the Rust bundle of each plan were solved with fast-unsteady 0.7.0 on one thread, without
+`--x-from-sibling-plan`. The retained log has the SHA-256
+`bd8f01f5e9568e7f34e68280860b37d682485b2d219e2062a890c0379abf8a8e`:
+
+- 18 plans were accepted and solved with both bundles. All `Results` datasets are bit-identical except the two copies of the
+  compute messages. The largest difference in water surface and in flow is 0.
+- `Beav_Lateral p01` is refused alike with both bundles (`geometry.lateral_gate_and_culvert`), because the solver has not
+  qualified a lateral structure with gates and culverts.
+- A bundle with a short identifier other than the one in the plan HDF is rejected by the solver as invalid. The same
+  bundle built with `--short-id-from-hdf` is accepted. This check has no retained receipt and is `unmeasured`.
+
+This shows that the solver reads the same model from both. It says nothing about how close the solver is to HEC-RAS.
+
+Rules found in these captures:
+
+- **Source of the numbers.** The execution sidecar repeats the binary32 values of the compiled geometry, in columns of
+  eight. A value that does not fit loses its last digits: native cuts a negative value, or one with a negative exponent, and
+  rounds the others.
+- **Bridge outlines.** The sidecar holds the open part of each bridge section, with the deck, piers and abutments cut
+  out. HEC-RAS computes the crossing points, and so does this route. This is where the last digit can differ.
+- **File names.** The plan HDF names the geometry and flow files after the project file.
+- **Flap gates** on lateral culverts do not change the execution sidecar.
+
 ## HEC-RAS 6.6 Legacy Model Support
 
 These one-core profiles refer to the tested revisions in

@@ -6,7 +6,9 @@
 mod plan;
 
 use plan::{PlanRef, Snapshot};
-use ras_commander_fast_precompute::{General2dOptions, Refusal, build_general_2d, host_cores};
+use ras_commander_fast_precompute::{
+    General1dOptions, General2dOptions, Refusal, build_general_1d, build_general_2d, host_cores,
+};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::ffi::OsString;
@@ -40,6 +42,9 @@ USAGE:
   fast-precompute capabilities <PLAN> --general-2d [--writer PATH] [--report FILE] [--cores N] [--host-processors N]
   fast-precompute build <PLAN> --out <DIR> --general-2d [--writer PATH] [--report FILE] [--cores N] [--host-processors N]
       The same for the general 2D route, which has no pinned plan. See below.
+  fast-precompute capabilities <PLAN> --general-1d [--writer PATH] [--report FILE] [--cores N] [--host-processors N] [--short-id-from-hdf]
+  fast-precompute build <PLAN> --out <DIR> --general-1d [--writer PATH] [--report FILE] [--cores N] [--host-processors N] [--short-id-from-hdf]
+      The same for the general 1D route (HEC-RAS 6.6). See below.
   fast-precompute prototype inspect <PROJECT.prj> <PLAN_NUMBER>
       Print the input manifest (paths, sizes and SHA-256 of the plan's source files) as JSON.
       Read-only. Every other `prototype` command writes component-only output and is refused.
@@ -73,6 +78,15 @@ fixed or Courant time steps, and geometry compiled by HEC-RAS 7.0.2 or 6.6. Ever
 geometry table must be known and consistent. Anything else is refused by name with key
 general_2d.feature. With it, --cores N sets every core card in the plan HDF and in the bundle's
 plan copy (6.6: only 1), and --host-processors accepts any positive N on Windows and Linux.
+
+--general-1d accepts any HEC-RAS 6.6 plan inside one feature set instead of a pinned plan: 1D finite
+difference unsteady flow on one reach or on reaches that join or split at junctions, with storage areas and their connections,
+lateral and inline structures with sluice or radial gates on a time series, bridges, culverts and
+multiple openings. Flow comes from inline series or DSS 7 records. The geometry must be compiled by
+HEC-RAS 6.6. Anything else is refused by name with a general_1d.* key. --cores N sets the 1D core
+count in the plan HDF and in the bundle's plan copy. When a plan HDF (.pNN.hdf) of an earlier run
+stands next to the plan and its Plan ShortID is not the plan's Short Identifier, the build is
+refused with general_1d.short_id; --short-id-from-hdf writes the identifier of that HDF instead.
 
 --report FILE saves the JSON report. FILE cannot be a project file, a path in DIR or an existing file
 that is not an earlier report. Without its report, no bundle is published.
@@ -130,7 +144,39 @@ struct Args {
     frozen_geometry_ledger: Option<PathBuf>,
     primary_geometry: bool,
     host_processors: Option<u32>,
-    general_2d: bool,
+    general: Option<General>,
+    short_id_from_hdf: bool,
+}
+
+/// A route that checks features instead of a pinned plan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum General {
+    OneD,
+    TwoD,
+}
+
+impl General {
+    const fn flag(self) -> &'static str {
+        match self {
+            Self::OneD => "--general-1d",
+            Self::TwoD => "--general-2d",
+        }
+    }
+
+    const fn route(self) -> &'static str {
+        match self {
+            Self::OneD => "general_1d",
+            Self::TwoD => "general_2d",
+        }
+    }
+
+    /// Feature key of a supported plan.
+    const fn feature(self) -> &'static str {
+        match self {
+            Self::OneD => "general_1d.feature",
+            Self::TwoD => "general_2d.feature",
+        }
+    }
 }
 
 impl Args {
@@ -157,7 +203,18 @@ impl Args {
                             .ok_or("--cores needs a positive integer")?,
                     );
                 }
-                Some("--general-2d") => args.general_2d = true,
+                Some(flag @ ("--general-1d" | "--general-2d")) => {
+                    let general = if flag == General::OneD.flag() {
+                        General::OneD
+                    } else {
+                        General::TwoD
+                    };
+                    if args.general.is_some_and(|other| other != general) {
+                        return Err("--general-1d and --general-2d are mutually exclusive".into());
+                    }
+                    args.general = Some(general);
+                }
+                Some("--short-id-from-hdf") => args.short_id_from_hdf = true,
                 Some("--primary-geometry") => args.primary_geometry = true,
                 Some("--host-processors") => {
                     let count = value("--host-processors")?;
@@ -184,12 +241,22 @@ impl Args {
         if args.positional.is_empty() || args.positional.len() > 2 {
             return Err("expected <PLAN> or <PROJECT.prj> <PLAN_NUMBER>".into());
         }
-        if args.general_2d
+        if let Some(general) = args.general
             && (args.geometry_refresh.is_some()
                 || args.frozen_geometry_ledger.is_some()
                 || args.primary_geometry)
         {
-            return Err("--general-2d combines only with --cores and --host-processors".into());
+            return Err(match general {
+                General::OneD => {
+                    "--general-1d combines only with --cores, --host-processors and \
+                     --short-id-from-hdf"
+                }
+                General::TwoD => "--general-2d combines only with --cores and --host-processors",
+            }
+            .into());
+        }
+        if args.short_id_from_hdf && args.general != Some(General::OneD) {
+            return Err("--short-id-from-hdf requires --general-1d".into());
         }
         if args.geometry_refresh.is_some() && args.cores != Some(1) {
             return Err("--geometry-refresh requires --cores 1".into());
@@ -462,12 +529,12 @@ enum Outcome {
     Invalid(String),
 }
 
-/// Sort a compiler error. The general route reports unusable content as a [`Refusal`], so an I/O
+/// Sort a compiler error. A general route reports unusable content as a [`Refusal`], so an I/O
 /// error that reaches this point is about a file or the writer, not about the model.
-fn classify(error: Box<dyn std::error::Error>, general_2d: bool) -> Outcome {
+fn classify(error: Box<dyn std::error::Error>, general: bool) -> Outcome {
     let message = error.to_string();
     match error.downcast_ref::<io::Error>().map(io::Error::kind) {
-        Some(kind) if general_2d || kind == io::ErrorKind::NotFound => Outcome::Invalid(message),
+        Some(kind) if general || kind == io::ErrorKind::NotFound => Outcome::Invalid(message),
         _ => match error.downcast_ref::<Refusal>() {
             Some(refusal) => Outcome::Refused(refusal.key, message),
             None => Outcome::refused(message),
@@ -563,14 +630,27 @@ fn build_staged(
             ledger.as_os_str().to_owned(),
         ]);
     }
-    let (result, geometry_route) = if args.general_2d {
-        let options = General2dOptions {
-            cores: args.cores,
-            host_processors: args.host_processors,
-        };
+    let (result, geometry_route) = if let Some(general) = args.general {
+        let (project, number) = (&plan.project, &plan.number);
         (
-            build_general_2d(&plan.project, &plan.number, writer, &bundle, &options),
-            json!({"route": "general_2d", "requested_cores": args.cores}),
+            match general {
+                General::OneD => {
+                    let options = General1dOptions {
+                        cores: args.cores,
+                        host_processors: args.host_processors,
+                        short_id_from_hdf: args.short_id_from_hdf,
+                    };
+                    build_general_1d(project, number, writer, &bundle, &options)
+                }
+                General::TwoD => {
+                    let options = General2dOptions {
+                        cores: args.cores,
+                        host_processors: args.host_processors,
+                    };
+                    build_general_2d(project, number, writer, &bundle, &options)
+                }
+            },
+            json!({"route": general.route(), "requested_cores": args.cores}),
         )
     } else {
         compile_geometry(args, |primary| {
@@ -592,7 +672,7 @@ fn build_staged(
         ));
     }
     let outcome = match result {
-        Err(e) => classify(e, args.general_2d),
+        Err(e) => classify(e, args.general.is_some()),
         Ok(()) => match verify_bundle(&bundle, plan) {
             Ok(receipt)
                 if geometry_route["route"] == "primary"
@@ -673,8 +753,8 @@ fn geometry_source(receipt: &Value) -> Value {
 /// Fix an injected host processor count before building. Detection is deferred until a plan
 /// schema reaches the HDF writer, so plan and input refusals keep their own reasons.
 fn inject_host(args: &Args) -> Result<(), String> {
-    // The general route resolves its own target host and records it in the receipt.
-    match args.host_processors.filter(|_| !args.general_2d) {
+    // A general route resolves its own target host and records it in the receipt.
+    match args.host_processors.filter(|_| args.general.is_none()) {
         Some(count) => host_cores::set_host_processors(count)
             .map(|_| ())
             .map_err(|e| e.to_string()),
@@ -682,10 +762,10 @@ fn inject_host(args: &Args) -> Result<(), String> {
     }
 }
 
-/// The host processor count this build used, when one was resolved. The general route has its
+/// The host processor count this build used, when one was resolved. A general route has its
 /// own target host, which a refusal reports as well.
 fn host_report(args: &Args) -> Value {
-    if args.general_2d {
+    if args.general.is_some() {
         return match host_cores::target_host(args.host_processors) {
             Ok(host) => json!({
                 "count": host.count,
@@ -789,9 +869,9 @@ fn capabilities(args: &Args) -> ExitCode {
                 report["geometry_route"]["admission"] = admission.clone();
             }
             let name = profile.as_str().unwrap_or("(unnamed)");
-            report["features"] = if args.general_2d {
+            report["features"] = if let Some(general) = args.general {
                 json!([{
-                    "key": "general_2d.feature",
+                    "key": general.feature(),
                     "support": "supported",
                     "detail": format!("every record and table is inside the feature set {name}"),
                 }])

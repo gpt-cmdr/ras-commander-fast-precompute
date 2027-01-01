@@ -185,6 +185,12 @@ fn usage_and_version() {
 
 /// Run the general route on the demo project and expect a typed refusal and no output.
 fn general_refusal(change: impl Fn(&Path), extra: &[&str]) -> Value {
+    route_refusal("general_2d", "general_2d.feature", change, extra)
+}
+
+/// A refused build of a general route, which writes nothing. Returns the reason.
+fn route_refusal(route: &str, key: &str, change: impl Fn(&Path), extra: &[&str]) -> Value {
+    let flag = format!("--{}", route.replace('_', "-"));
     let model = tempfile::tempdir().unwrap();
     let project_dir = model.path().join("two words");
     fs::create_dir(&project_dir).unwrap();
@@ -199,7 +205,7 @@ fn general_refusal(change: impl Fn(&Path), extra: &[&str]) -> Value {
         plan.as_os_str(),
         "--out".as_ref(),
         out.as_os_str(),
-        "--general-2d".as_ref(),
+        flag.as_ref(),
     ];
     args.extend(extra.iter().map(std::ffi::OsStr::new));
     let output = run(&args);
@@ -207,8 +213,8 @@ fn general_refusal(change: impl Fn(&Path), extra: &[&str]) -> Value {
     let r = report(&output);
     assert_eq!(r["verdict"], "refused");
     assert_eq!(r["output_written"], false);
-    assert_eq!(r["geometry_route"]["route"], "general_2d");
-    assert_eq!(r["features"][0]["key"], "general_2d.feature");
+    assert_eq!(r["geometry_route"]["route"], route);
+    assert_eq!(r["features"][0]["key"], key);
     let host = &r["host_processors"];
     match extra.iter().position(|arg| *arg == "--host-processors") {
         Some(at) => {
@@ -267,6 +273,118 @@ fn general_route_refuses_by_record_name_and_writes_nothing() {
         for extra in [&[][..], &["--cores", "1", "--host-processors", "96"]] {
             assert_eq!(general_refusal(edit(name, from, to), extra), wanted);
         }
+    }
+}
+
+/// Leave the plan HDF of an earlier run next to the plan, with this short identifier.
+fn earlier_run(dir: &Path, short_id: &str) {
+    let work = tempfile::tempdir().unwrap();
+    fs::write(work.path().join("id.bin"), short_id).unwrap();
+    let width: String = (short_id.len() as u32)
+        .to_le_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let id = serde_json::json!({
+        "name": "Plan ShortID", "shape": null, "dtype_hex": format!("030013000000{width}"),
+        "size": short_id.len(), "data": "id.bin",
+    });
+    let schema = serde_json::json!({
+        "groups": [
+            {"name": "/", "attrs": []},
+            {"name": "/Plan Data", "attrs": []},
+            {"name": "/Plan Data/Plan Information", "attrs": [id]},
+        ],
+        "datasets": [],
+        "hard_links": [],
+    });
+    let file = work.path().join("schema.json");
+    fs::write(&file, schema.to_string()).unwrap();
+    let status = Command::new(WRITER)
+        .args([&file, &dir.join("Demo.p01.hdf")])
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+/// The demo project as a HEC-RAS 6.6 plan of the 1D route, without a compiled geometry.
+fn plan_66(dir: &Path) {
+    let plan = "Plan Title=Demo plan\nProgram Version=6.60\nShort Identifier=Demo\n\
+        Simulation Date=01JAN2020,0000,02JAN2020,0000\nGeom File=g01\nFlow File=u01\n\
+        Subcritical Flow\nK Sum by GR= 0\nStd Step Tol= 0.01\nCritical Tol= 0.01\n\
+        Num of Std Step Trials= 20\nMax Error Tol= 0.3\nFlow Tol Ratio= 0.001\n\
+        Split Flow NTrial= 30\nSplit Flow Tol= 0.02\nSplit Flow Ratio= 0.02\n\
+        Friction Slope Method= 1\nUnsteady Friction Slope Method= 2\n\
+        Unsteady Bridges Friction Slope Method= 1\nComputation Interval=1MIN\n\
+        Output Interval=1HOUR\nInstantaneous Interval=1HOUR\nRun UNet=-1\nUNET Theta= 1\n\
+        UNET Theta Warmup= 1\nUNET ZTol= 0.02\nUNET ZSATol= 0.1\nUNET QTol=\n\
+        UNET MxIter= 20\nUNET MaxInSteps= 0\nUNET DtIC= 0\nUNET DtMin= 0\n\
+        UNET MaxCRTS= 20\nUNET WFStab= 2\nUNET SFStab= 1\nUNET WFX= 1\nUNET SFX= 1\n\
+        UNET DSS MLevel= 4\nUNET DZMax Abort= 100\nUNET Froude Reduction=False\n\
+        UNET Froude Limit= 1\nUNET Froude Power= 10\nDSS File=dss\n";
+    fs::write(dir.join("Demo.p01"), plan).unwrap();
+    fs::write(dir.join("Demo.g01.hdf"), b"not HDF").unwrap();
+}
+
+#[test]
+fn a_renamed_plan_is_refused_until_the_caller_chooses_the_compiled_name() {
+    let renamed = |dir: &Path| {
+        plan_66(dir);
+        earlier_run(dir, "Before the rename");
+    };
+    let detail = route_refusal("general_1d", "general_1d.short_id", renamed, &[]);
+    let detail = detail.as_str().unwrap();
+    for wanted in [
+        "Short Identifier=\"Demo\"",
+        "Demo.p01.hdf has Plan ShortID \"Before the rename\"",
+        "--short-id-from-hdf",
+    ] {
+        assert!(detail.contains(wanted), "{detail:?} lacks {wanted:?}");
+    }
+    // With the flag the build goes on to the geometry, which this project does not have.
+    let flag = ["--short-id-from-hdf"];
+    route_refusal("general_1d", "general_1d.input", renamed, &flag);
+    let same = |dir: &Path| {
+        plan_66(dir);
+        earlier_run(dir, "Demo");
+    };
+    route_refusal("general_1d", "general_1d.input", same, &[]);
+    let detail = route_refusal("general_1d", "general_1d.short_id", plan_66, &flag);
+    assert!(detail.as_str().unwrap().contains("needs the plan HDF"));
+}
+
+#[test]
+fn general_1d_refuses_by_feature_key_and_writes_nothing() {
+    let demo = |_: &Path| {};
+    let detail = route_refusal("general_1d", "general_1d.plan", demo, &[]);
+    assert_eq!(detail, "plan record Program Version=7.00 is not supported");
+}
+
+#[test]
+fn general_routes_exclude_each_other() {
+    let model = tempfile::tempdir().unwrap();
+    let plan = project(model.path());
+    for (flags, wanted) in [
+        (["--general-1d", "--general-2d"], "mutually exclusive"),
+        (
+            ["--general-2d", "--short-id-from-hdf"],
+            "requires --general-1d",
+        ),
+        (
+            ["--general-1d", "--primary-geometry"],
+            "--general-1d combines only",
+        ),
+    ] {
+        let flags = flags.map(std::ffi::OsStr::new);
+        let output = run(&[
+            "capabilities".as_ref(),
+            plan.as_os_str(),
+            flags[0],
+            flags[1],
+        ]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(wanted), "{stderr}");
     }
 }
 

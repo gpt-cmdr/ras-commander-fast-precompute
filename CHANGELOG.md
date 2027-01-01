@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`--general-1d`:** an opt-in, fail-closed route for HEC-RAS 6.6 1D finite-difference unsteady plans, with storage
+  areas and connections, lateral and inline structures, gates, bridges, culverts, multiple openings and
+  junctions. It writes the plan HDF, `.bNN` and `.xGG` from the project text and the geometry that HEC-RAS 6.6 compiled.
+  Anything outside the feature set is refused by name with a `general_1d.*` key (exit 3) and nothing is written
+  ([docs/usage.md](docs/usage.md#general-1d-route)).
+- **`--short-id-from-hdf`:** with `--general-1d`, a plan whose `Short Identifier` differs from `Plan ShortID` in the
+  `.pNN.hdf` next to it is refused with `general_1d.short_id`, because the solver would reject the sidecars. This flag writes the
+  identifier of the HDF instead.
+- Library: `build_general_1d` and `General1dOptions`.
+
+### Known limits
+
+- The native comparisons of `--general-1d` cover 19 plans of the HEC-RAS 6.6 example projects at one core. 18 are
+  equivalent; one execution sidecar differs in the last digit of one elevation
+  ([docs/validation.md](docs/validation.md#general-1d-route)).
+- The compiled geometry is checked against the most used settings of the geometry text, but not against all of them. See
+  [docs/known-gaps.md](docs/known-gaps.md#general-1d-route).
+
 ## 0.2.0 (2026-12-31)
 
 Experimental; not for regulatory use.

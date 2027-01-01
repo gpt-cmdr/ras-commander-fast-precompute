@@ -14,11 +14,11 @@ mod emit;
 mod flow;
 mod geometry_text;
 mod mesh;
-mod plan;
-mod text;
+pub(crate) mod plan;
+pub(crate) mod text;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use crate::{Encoder, R, host_cores, legacy66, run_writer, source, stage_publication};
 use serde_json::{Value, json};
@@ -27,7 +27,7 @@ use text::{Cards, Document, decimal, records};
 
 /// `Program Version=` values whose record layout is known.
 const TEXT_VERSIONS: &[&str] = &["6.31", "6.60"];
-const FEATURE: &str = "general_2d.feature";
+pub(crate) const FEATURE: &str = "general_2d.feature";
 
 /// The general route found an input outside its feature set. Nothing was published.
 #[derive(Debug)]
@@ -46,7 +46,7 @@ impl fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
-fn refuse_as<T>(key: &'static str, detail: impl Into<String>) -> R<T> {
+pub(crate) fn refuse_as<T>(key: &'static str, detail: impl Into<String>) -> R<T> {
     let detail = detail.into();
     Err(Box::new(Refusal { key, detail }))
 }
@@ -57,7 +57,7 @@ fn refuse<T>(detail: impl Into<String>) -> R<T> {
 
 /// The HEC-RAS release that compiled the geometry. The bundle is written for the same release.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Release {
+pub(crate) enum Release {
     V702,
     V66,
 }
@@ -94,8 +94,8 @@ pub struct Options {
     pub host_processors: Option<u32>,
 }
 
-struct Project {
-    title: String,
+pub(crate) struct Project {
+    pub(crate) title: String,
     losses: (String, String),
     /// File references outside the description: key and value.
     files: BTreeSet<(String, String)>,
@@ -103,11 +103,11 @@ struct Project {
 
 impl Project {
     /// The selected plan and the files it names must be members of the project.
-    fn declares(&self, selected: &str, plan: &plan::Plan) -> R<()> {
+    pub(crate) fn declares(&self, selected: &str, geometry: &str, flow: &str) -> R<()> {
         for (key, file) in [
             ("Plan File", selected),
-            ("Geom File", &plan.geometry),
-            ("Unsteady File", &plan.flow),
+            ("Geom File", geometry),
+            ("Unsteady File", flow),
         ] {
             if !self.files.contains(&(key.to_owned(), file.to_owned())) {
                 return refuse(format!("the project has no record {key}={file}"));
@@ -119,7 +119,8 @@ impl Project {
 
 /// Project records. A file reference may repeat with another file; each other record may appear
 /// once.
-fn project(doc: &Document) -> R<Project> {
+/// Read the project file. `selections` names more records of a caller that only choose exports.
+pub(crate) fn project(doc: &Document, selections: &[&str]) -> R<Project> {
     const REFERENCES: &[&str] = &[
         "Geom File",
         "Plan File",
@@ -159,6 +160,7 @@ fn project(doc: &Document) -> R<Project> {
         match row.card() {
             // HEC-RAS writes the input and the output DSS name under one key.
             Some(("DSS File", _)) => {}
+            Some((key, _)) if selections.contains(&key) => {}
             Some((key, value)) if REFERENCES.contains(&key) => {
                 let value = value.trim();
                 if !files.insert((key.to_owned(), value.to_owned())) {
@@ -207,7 +209,7 @@ fn project(doc: &Document) -> R<Project> {
 }
 
 /// The DSS file the boundary sidecar names. Only the last `.prj` is the extension.
-fn dss_name(release: Release, stem: &str, runtime: &str) -> String {
+pub(crate) fn dss_name(release: Release, stem: &str, runtime: &str) -> String {
     match release {
         Release::V702 => format!("{stem}.dss"),
         Release::V66 => format!("{}.dss", runtime.strip_suffix(".prj").unwrap_or(runtime)),
@@ -219,7 +221,7 @@ fn dss_name(release: Release, stem: &str, runtime: &str) -> String {
 /// 7.0.2 names its DSS file relative to the project, so any absolute path serves, POSIX
 /// included. The 6.6 sidecar holds an absolute Windows path, which a build on another system
 /// takes from the same environment variable as the pinned 6.6 routes.
-fn runtime_project(release: Release, project: &Path) -> R<String> {
+pub(crate) fn runtime_project(release: Release, project: &Path) -> R<String> {
     let absolute = |path: &Path| -> R<String> {
         match std::path::absolute(path)?.to_str() {
             Some(text) => Ok(match text.strip_prefix(r"\\?\UNC\") {
@@ -255,11 +257,11 @@ fn runtime_project(release: Release, project: &Path) -> R<String> {
     }
 }
 
-fn read(role: &'static str, path: &Path) -> R<Document> {
+pub(crate) fn read(role: &'static str, path: &Path) -> R<Document> {
     Document::decode(role, fs::read(path)?)
 }
 
-fn file_name(path: &Path) -> R<String> {
+pub(crate) fn file_name(path: &Path) -> R<String> {
     match path.file_name().and_then(|name| name.to_str()) {
         Some(name) => Ok(name.to_owned()),
         None => refuse(format!("{} has no Unicode file name", path.display())),
@@ -362,9 +364,13 @@ fn compile(
     let stem = plan::title("project file name", stem, 128)?;
 
     // Everything authored is read once, here.
-    let project = project(&read("project", &sources.project)?)?;
+    let project = project(&read("project", &sources.project)?, &[])?;
     let plan = plan::parse(&read("plan", &sources.plan)?)?;
-    project.declares(&format!("p{}", sources.plan_number), &plan)?;
+    project.declares(
+        &format!("p{}", sources.plan_number),
+        &plan.geometry,
+        &plan.flow,
+    )?;
     let geometry = geometry_text::parse(&read("geometry", &sources.geometry)?)?;
     if !names[1].ends_with(&format!(".{}", plan.geometry))
         || !names[2].ends_with(&format!(".{}", plan.flow))
